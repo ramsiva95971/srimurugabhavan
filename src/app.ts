@@ -65,7 +65,16 @@ export function createApp() {
         const isDevTunnel =
           env.NODE_ENV !== 'production' &&
           Boolean(origin && origin.startsWith('https://') && origin.endsWith('.trycloudflare.com'));
-        if (!origin || allowedOrigins.includes(origin) || isDevTunnel) {
+        const matchesWildcard = Boolean(
+          origin &&
+            allowedOrigins.some(
+              (pattern) =>
+                pattern.startsWith('https://*.') &&
+                origin.startsWith('https://') &&
+                origin.endsWith(pattern.slice('https://*'.length)),
+            ),
+        );
+        if (!origin || allowedOrigins.includes(origin) || isDevTunnel || matchesWildcard) {
           callback(null, true);
           return;
         }
