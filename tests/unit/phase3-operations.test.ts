@@ -5,6 +5,7 @@ import {
   UnprocessableEntityError,
   ValidationError,
 } from '../../src/common/errors/app-error';
+import { todayBusinessDate } from '../../src/common/utils/date';
 import { toDecimal } from '../../src/common/utils/decimal';
 import { prisma } from '../../src/database/prisma';
 import { attendanceService } from '../../src/modules/attendance/attendance.service';
@@ -96,7 +97,7 @@ describe('Phase 3 Business Operations Unit Tests', () => {
     await expect(
       attendanceService.recordAttendance(actor, {
         staffId: 'staff-1',
-        attendanceDate: '2026-12-01',
+        attendanceDate: todayBusinessDate(),
         status: AttendanceStatus.PRESENT,
       }),
     ).rejects.toThrow(ConflictError);
@@ -112,7 +113,7 @@ describe('Phase 3 Business Operations Unit Tests', () => {
     await expect(
       attendanceService.recordAttendance(actor, {
         staffId: 'staff-1',
-        attendanceDate: '2026-12-01',
+        attendanceDate: todayBusinessDate(),
         status: AttendanceStatus.PRESENT,
       }),
     ).rejects.toThrow(UnprocessableEntityError);

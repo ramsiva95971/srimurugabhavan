@@ -3,9 +3,14 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env';
 import { prisma } from '../../database/prisma';
-import { UnauthorizedError } from '../../common/errors/app-error';
+import { ConflictError, UnauthorizedError } from '../../common/errors/app-error';
 import { auditService } from '../audit/audit.service';
-import type { LoginInput, LogoutInput, RefreshTokenInput } from './auth.schema';
+import type {
+  LoginInput,
+  LogoutInput,
+  RefreshTokenInput,
+  UpdateCredentialsInput,
+} from './auth.schema';
 
 export interface AccessTokenPayload {
   sub: string;
@@ -335,6 +340,79 @@ export class AuthService {
     }
 
     return { owner, restaurant };
+  }
+
+  async updateCredentials(
+    ownerId: string,
+    input: UpdateCredentialsInput,
+    meta: RequestMetadata,
+  ) {
+    const owner = await prisma.owner.findUnique({
+      where: { id: ownerId },
+    });
+
+    if (!owner || !owner.isActive) {
+      throw new UnauthorizedError('Owner account not found or inactive', 'INVALID_SESSION');
+    }
+
+    const passwordMatches = await bcrypt.compare(input.currentPassword, owner.passwordHash);
+    if (!passwordMatches) {
+      throw new UnauthorizedError('Current password is incorrect', 'INVALID_CURRENT_PASSWORD');
+    }
+
+    const normalizedEmail = input.newEmail?.trim().toLowerCase();
+    const emailChanged = Boolean(normalizedEmail && normalizedEmail !== owner.email);
+
+    if (emailChanged && normalizedEmail) {
+      const existing = await prisma.owner.findUnique({
+        where: { email: normalizedEmail },
+        select: { id: true },
+      });
+      if (existing && existing.id !== owner.id) {
+        throw new ConflictError('An account with this email already exists', 'EMAIL_IN_USE');
+      }
+    }
+
+    const passwordHash = input.newPassword
+      ? await bcrypt.hash(input.newPassword, 12)
+      : undefined;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.owner.update({
+        where: { id: owner.id },
+        data: {
+          ...(emailChanged && normalizedEmail ? { email: normalizedEmail } : {}),
+          ...(passwordHash ? { passwordHash } : {}),
+        },
+        select: { id: true, email: true, fullName: true },
+      });
+
+      await auditService.log(
+        {
+          actorId: owner.id,
+          actorEmail: saved.email,
+          action: 'AUTH_CREDENTIALS_UPDATED',
+          entityType: 'Owner',
+          entityId: owner.id,
+          requestId: meta.requestId,
+          afterData: {
+            emailUpdated: emailChanged,
+            passwordUpdated: Boolean(passwordHash),
+          },
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+        tx,
+      );
+
+      return saved;
+    });
+
+    return {
+      owner: updated,
+      emailUpdated: emailChanged,
+      passwordUpdated: Boolean(passwordHash),
+    };
   }
 }
 

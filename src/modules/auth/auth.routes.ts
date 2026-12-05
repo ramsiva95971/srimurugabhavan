@@ -3,7 +3,12 @@ import { authMiddleware } from '../../common/middleware/auth.middleware';
 import { authRateLimiter } from '../../common/middleware/rate-limit.middleware';
 import { validateRequest } from '../../common/middleware/validate.middleware';
 import { authController } from './auth.controller';
-import { loginSchema, logoutSchema, refreshTokenSchema } from './auth.schema';
+import {
+  loginSchema,
+  logoutSchema,
+  refreshTokenSchema,
+  updateCredentialsSchema,
+} from './auth.schema';
 
 const router = Router();
 
@@ -28,5 +33,12 @@ router.post(
 );
 
 router.get('/me', authMiddleware, authController.me.bind(authController));
+
+router.patch(
+  '/credentials',
+  authMiddleware,
+  validateRequest({ body: updateCredentialsSchema }),
+  authController.updateCredentials.bind(authController),
+);
 
 export const authRoutes = router;

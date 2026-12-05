@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Copy, Eye, EyeOff, MessageSquare, Plus, Send } from 'lucide-react';
+import { Copy, Eye, EyeOff, KeyRound, MessageSquare, Plus, Send } from 'lucide-react';
 import {
   apiRequest,
   getApiErrorMessage,
   getApiValidationDetails,
+  getStoredAuth,
   newIdempotencyKey,
+  setStoredAuth,
 } from '../lib/api';
 import { useToast } from '../lib/toast';
 import type { ExpenseCategory, OwnerProfile, RestaurantProfile } from '../lib/types';
@@ -25,6 +27,13 @@ export function SettingsPage() {
   const [waTemplate, setWaTemplate] = useState('');
   const [waDailyTime, setWaDailyTime] = useState('22:05');
   const [showWaToken, setShowWaToken] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [credErrors, setCredErrors] = useState<Record<string, string>>({});
 
   const whatsappConfigQuery = useQuery({
     queryKey: ['settings-whatsapp-config'],
@@ -137,6 +146,41 @@ export function SettingsPage() {
       apiRequest<{ owner: OwnerProfile; restaurant: RestaurantProfile }>('/auth/me'),
   });
 
+  const updateCredentialsMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<{
+        owner: OwnerProfile;
+        emailUpdated: boolean;
+        passwordUpdated: boolean;
+      }>('/auth/credentials', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          currentPassword,
+          ...(newEmail.trim() ? { newEmail: newEmail.trim() } : {}),
+          ...(newPassword ? { newPassword } : {}),
+        }),
+      }),
+    onSuccess: (res) => {
+      setCredErrors({});
+      setCurrentPassword('');
+      setNewEmail('');
+      setNewPassword('');
+      const stored = getStoredAuth();
+      if (stored) {
+        setStoredAuth({ ...stored, owner: res.data.owner });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['settings-profile'] });
+      showToast('Login email / password updated · உள்நுழைவு விவரங்கள் மாற்றப்பட்டது');
+    },
+    onError: (err) => {
+      const { fieldErrors: mapped } = getApiValidationDetails(err);
+      if (Object.keys(mapped).length > 0) {
+        setCredErrors(mapped);
+      }
+      showToast(getApiErrorMessage(err, 'Failed to update login credentials'), 'error');
+    },
+  });
+
   const healthQuery = useQuery({
     queryKey: ['settings-health'],
     queryFn: () =>
@@ -230,6 +274,125 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+
+      {/* Change Login Email & Password Card */}
+      <div className="card-surface space-y-3.5 p-5">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-ember-primary" />
+          <div>
+            <h2 className="text-base font-semibold">
+              Change Login Email &amp; Password · மின்னஞ்சல் &amp; கடவுச்சொல் மாற்றம்
+            </h2>
+            <p className="text-xs text-ember-muted">
+              Update your Gmail / login email or password anytime (leave either new field blank to keep unchanged).
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const errs: Record<string, string> = {};
+            if (!currentPassword) errs.currentPassword = 'Enter current password';
+            if (!newEmail.trim() && !newPassword) {
+              errs.newEmail = 'Enter a new email or new password';
+            }
+            if (newPassword && newPassword.length < 4) {
+              errs.newPassword = 'Password must be at least 4 characters';
+            }
+            if (Object.keys(errs).length > 0) {
+              setCredErrors(errs);
+              return;
+            }
+            setCredErrors({});
+            updateCredentialsMutation.mutate();
+          }}
+          className="grid gap-3 sm:grid-cols-3"
+        >
+          <div>
+            <label htmlFor="cred-current-password" className="block text-xs font-semibold text-ember-text">
+              Current Password · தற்போதைய கடவுச்சொல் *
+            </label>
+            <div className="relative mt-1">
+              <input
+                id="cred-current-password"
+                type={showCurrentPassword ? 'text' : 'password'}
+                placeholder="Enter current password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="input-field w-full pr-9 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPassword((s) => !s)}
+                aria-label="Toggle current password visibility"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ember-muted hover:text-ember-text"
+              >
+                {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {credErrors.currentPassword && (
+              <p className="mt-1 text-xs text-ember-error">{credErrors.currentPassword}</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="cred-new-email" className="block text-xs font-semibold text-ember-text">
+              New Email / Gmail · புதிய மின்னஞ்சல்
+            </label>
+            <input
+              id="cred-new-email"
+              type="email"
+              placeholder={profileQuery.data?.data.owner.email ?? 'name@gmail.com'}
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              className="input-field mt-1 w-full text-sm"
+            />
+            {credErrors.newEmail && (
+              <p className="mt-1 text-xs text-ember-error">{credErrors.newEmail}</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="cred-new-password" className="block text-xs font-semibold text-ember-text">
+              New Password · புதிய கடவுச்சொல்
+            </label>
+            <div className="relative mt-1">
+              <input
+                id="cred-new-password"
+                type={showNewPassword ? 'text' : 'password'}
+                placeholder="Min 4 characters"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="input-field w-full pr-9 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPassword((s) => !s)}
+                aria-label="Toggle new password visibility"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ember-muted hover:text-ember-text"
+              >
+                {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {credErrors.newPassword && (
+              <p className="mt-1 text-xs text-ember-error">{credErrors.newPassword}</p>
+            )}
+          </div>
+
+          <div className="sm:col-span-3 flex justify-end">
+            <button
+              type="submit"
+              disabled={updateCredentialsMutation.isPending}
+              className="btn-primary text-xs"
+            >
+              {updateCredentialsMutation.isPending
+                ? 'Updating... · புதுப்பிக்கிறது...'
+                : 'Update Email / Password · மாற்றத்தை சேமி'}
+            </button>
+          </div>
+        </form>
+      </div>
 
       {/* Daily WhatsApp Automation Card */}
       <div className="card-surface space-y-3.5 p-5">
