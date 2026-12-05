@@ -1,0 +1,677 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CalendarHeart, ChevronLeft, ChevronRight, Download, FileText, Printer, Receipt, Users, UtensilsCrossed } from 'lucide-react';
+import { apiRequest } from '../lib/api';
+import { exportToExcelCsv, printToPdf } from '../lib/export';
+import {
+  formatCurrency,
+  formatDateDisplay,
+  formatQty,
+  formatUnit,
+  todayIsoDate,
+} from '../lib/format';
+import type {
+  AttendanceRecord,
+  ExpenseRecord,
+  FunctionOrder,
+  UnitType,
+} from '../lib/types';
+import { EmptyState, LoadingState, PageHeader, StatusBadge } from '../components/UiPrimitives';
+
+type ReportPeriod = 'daily' | 'weekly' | 'monthly';
+type ReportSection = 'food' | 'expenses' | 'attendance' | 'functions';
+
+function shiftReportDate(iso: string, deltaDays: number): string {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + deltaDays);
+  const offsetMs = d.getTimezoneOffset() * 60_000;
+  return new Date(d.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+interface FoodHistoryResponse {
+  items: Array<{
+    entryId: string;
+    businessDate: string;
+    tamilName: string;
+    englishName: string | null;
+    unitType: UnitType;
+    customUnitName: string | null;
+    cookedQty: string;
+    remainingQty: string;
+    soldQty: string;
+  }>;
+}
+
+interface AttendanceReportRow {
+  staffId: string;
+  staffCode: string;
+  fullName: string;
+  designation: string;
+  present: number;
+  absent: number;
+  halfDay: number;
+  leave: number;
+  totalMarkedDays: number;
+}
+
+function formatLocalIso(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getDateRange(period: ReportPeriod, anchorDate: string): { fromDate: string; toDate: string } {
+  if (period === 'daily') {
+    return { fromDate: anchorDate, toDate: anchorDate };
+  }
+  if (period === 'weekly') {
+    const d = new Date(`${anchorDate}T00:00:00`);
+    const daySinceMonday = (d.getDay() + 6) % 7;
+    const monday = new Date(d);
+    monday.setDate(d.getDate() - daySinceMonday);
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    const monthStart = new Date(d.getFullYear(), d.getMonth(), 1);
+    const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    return {
+      fromDate: formatLocalIso(monday < monthStart ? monthStart : monday),
+      toDate: formatLocalIso(sunday > monthEnd ? monthEnd : sunday),
+    };
+  }
+  return { fromDate: `${anchorDate.slice(0, 8)}01`, toDate: anchorDate };
+}
+
+const SECTIONS: Array<{
+  id: ReportSection;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'food', label: 'Food · உணவு', icon: UtensilsCrossed },
+  { id: 'expenses', label: 'Expenses · செலவு', icon: Receipt },
+  { id: 'attendance', label: 'Attendance · வருகை', icon: Users },
+  { id: 'functions', label: 'Functions · விசேஷம்', icon: CalendarHeart },
+];
+
+export function MonthlyReportsPage() {
+  const [period, setPeriod] = useState<ReportPeriod>('daily');
+  const [anchorDate, setAnchorDate] = useState(todayIsoDate());
+  const [section, setSection] = useState<ReportSection>('food');
+
+  const { fromDate, toDate } = getDateRange(period, anchorDate);
+
+  const foodHistoryQuery = useQuery({
+    queryKey: ['reports-food-history', fromDate, toDate],
+    queryFn: () =>
+      apiRequest<FoodHistoryResponse>(
+        `/reports/food/history?fromDate=${fromDate}&toDate=${toDate}&limit=100`,
+      ),
+  });
+
+  const expenseReportQuery = useQuery({
+    queryKey: ['reports-expenses-summary', fromDate, toDate],
+    queryFn: () =>
+      apiRequest<{
+        grandTotal: string;
+        byCategory: Array<{ categoryName: string; totalAmount: string; count: number }>;
+      }>(`/expenses/report?fromDate=${fromDate}&toDate=${toDate}`),
+  });
+
+  const expensesListQuery = useQuery({
+    queryKey: ['reports-expenses-list', fromDate, toDate],
+    enabled: section === 'expenses',
+    queryFn: () =>
+      apiRequest<ExpenseRecord[]>(`/expenses?fromDate=${fromDate}&toDate=${toDate}&limit=100`),
+  });
+
+  const functionsQuery = useQuery({
+    queryKey: ['reports-functions'],
+    queryFn: () => apiRequest<FunctionOrder[]>('/functions?limit=100'),
+  });
+
+  const attendanceReportQuery = useQuery({
+    queryKey: ['reports-attendance-summary', fromDate, toDate],
+    queryFn: () =>
+      apiRequest<{ staffSummary: AttendanceReportRow[] }>(
+        `/attendance/report?fromDate=${fromDate}&toDate=${toDate}`,
+      ),
+  });
+
+  const attendanceListQuery = useQuery({
+    queryKey: ['reports-attendance-list', fromDate, toDate],
+    enabled: section === 'attendance',
+    queryFn: () =>
+      apiRequest<AttendanceRecord[]>(`/attendance?fromDate=${fromDate}&toDate=${toDate}&limit=100`),
+  });
+
+  // Aggregate food production & sales from actual FoodEntry records
+  const foodAggMap = new Map<
+    string,
+    { name: string; englishName: string | null; unit: string; cooked: number; sold: number; remaining: number }
+  >();
+  for (const row of foodHistoryQuery.data?.data.items ?? []) {
+    const unit = formatUnit(row.unitType, row.customUnitName);
+    const key = `${row.tamilName}__${unit}`;
+    const prev = foodAggMap.get(key) ?? {
+      name: row.tamilName,
+      englishName: row.englishName,
+      unit,
+      cooked: 0,
+      sold: 0,
+      remaining: 0,
+    };
+    prev.cooked += Number(row.cookedQty);
+    prev.sold += Number(row.soldQty);
+    prev.remaining += Number(row.remainingQty);
+    foodAggMap.set(key, prev);
+  }
+  const foodRows = Array.from(foodAggMap.values());
+
+  // Payment method totals for Expenses
+  const expMethodMap = new Map<string, number>();
+  for (const exp of expensesListQuery.data?.data ?? []) {
+    expMethodMap.set(exp.paymentMethod, (expMethodMap.get(exp.paymentMethod) ?? 0) + Number(exp.amount));
+  }
+
+  // Function orders filtered in period
+  const allOrders = functionsQuery.data?.data ?? [];
+  const periodOrders = allOrders.filter((o) => {
+    const d = o.eventDate.slice(0, 10);
+    return d >= fromDate && d <= toDate;
+  });
+  const activeOrders = periodOrders.filter((o) => o.status !== 'CANCELLED');
+  const totalFuncCollected = activeOrders.reduce((s, o) => s + Number(o.totalPaid), 0);
+  const totalFuncOutstanding = activeOrders.reduce((s, o) => s + Number(o.outstandingBalance), 0);
+
+  const handleExportExpenses = () => {
+    const rows = (expenseReportQuery.data?.data.byCategory ?? []).map((c) => [
+      c.categoryName,
+      c.count,
+      c.totalAmount,
+    ]);
+    exportToExcelCsv(`expenses-${fromDate}-to-${toDate}.csv`, ['Category', 'Entries', 'Total'], rows);
+  };
+
+  const totalCooked = foodRows.reduce((s, r) => s + r.cooked, 0);
+  const totalSold = foodRows.reduce((s, r) => s + r.sold, 0);
+  const totalExpensesCount = (expenseReportQuery.data?.data.byCategory ?? []).reduce(
+    (s, c) => s + c.count,
+    0,
+  );
+  const attSummary = attendanceReportQuery.data?.data.staffSummary ?? [];
+  const totalAttPresent = attSummary.reduce((s, r) => s + r.present, 0);
+  const totalAttAbsent = attSummary.reduce((s, r) => s + r.absent, 0);
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-4 sm:space-y-5">
+      <PageHeader
+        title="Reports"
+        subtitle={`அறிக்கைகள் · ${fromDate} to ${toDate}`}
+        actions={
+          <>
+            {section === 'expenses' && (
+              <button type="button" onClick={handleExportExpenses} className="btn-secondary">
+                <Download className="h-4 w-4 text-ember-secondary" />
+                <span>Export</span>
+              </button>
+            )}
+            <button type="button" onClick={printToPdf} className="btn-secondary">
+              <Printer className="h-4 w-4 text-ember-secondary" />
+              <span>Print</span>
+            </button>
+          </>
+        }
+      />
+
+      {/* Structured Period, Date & Section Controls */}
+      <div className="no-print card-surface space-y-3 p-3.5 sm:p-4">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-ember-border bg-[#FAF7F2] p-1">
+            {(
+              [
+                { id: 'daily', en: 'Daily', ta: 'தினசரி' },
+                { id: 'weekly', en: 'Weekly', ta: 'வாரம்' },
+                { id: 'monthly', en: 'Monthly', ta: 'மாதம்' },
+              ] as Array<{ id: ReportPeriod; en: string; ta: string }>
+            ).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriod(p.id)}
+                className={`min-h-[38px] rounded-lg px-2 py-1 leading-tight transition-colors ${
+                  period === p.id
+                    ? 'bg-ember-card text-ember-primary shadow-sm'
+                    : 'text-ember-muted hover:text-ember-text'
+                }`}
+              >
+                <span className="block text-xs font-semibold">{p.en}</span>
+                <span className="block text-[10px] opacity-80">{p.ta}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+            <span className="text-xs font-medium text-ember-muted">
+              {period === 'daily' ? 'Date' : period === 'weekly' ? 'Week ending' : 'Month of'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Previous day"
+                onClick={() => setAnchorDate((d) => shiftReportDate(d, -1))}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-ember-border bg-ember-bg text-ember-text hover:bg-ember-cream/60"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <input
+                id="report-anchor-date"
+                type="date"
+                aria-label="Report date"
+                value={anchorDate}
+                onChange={(e) => setAnchorDate(e.target.value)}
+                className="input-field h-9 w-auto py-1 text-xs sm:text-sm"
+              />
+              <button
+                type="button"
+                aria-label="Next day"
+                onClick={() => setAnchorDate((d) => shiftReportDate(d, 1))}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-ember-border bg-ember-bg text-ember-text hover:bg-ember-cream/60"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 border-t border-ember-border/60 pt-3 sm:grid-cols-4">
+          {SECTIONS.map((s) => {
+            const Icon = s.icon;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSection(s.id)}
+                className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  section === s.id
+                    ? 'bg-ember-primary text-white shadow-xs'
+                    : 'border border-ember-border bg-ember-bg text-ember-text hover:bg-ember-cream/40'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{s.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* All-in-One Period Overview Strip */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setSection('food')}
+          className={`card-surface rounded-2xl p-3 text-left transition-colors ${
+            section === 'food' ? 'border-ember-primary ring-1 ring-ember-primary/30' : ''
+          }`}
+        >
+          <p className="text-[11px] font-medium text-ember-muted">Food Sold (விற்பனை)</p>
+          <p className="num-cell mt-0.5 text-base font-bold text-[#3F7658]">
+            {formatQty(totalSold)}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('expenses')}
+          className={`card-surface rounded-2xl p-3 text-left transition-colors ${
+            section === 'expenses' ? 'border-ember-primary ring-1 ring-ember-primary/30' : ''
+          }`}
+        >
+          <p className="text-[11px] font-medium text-ember-muted">Expenses (செலவு)</p>
+          <p className="num-cell mt-0.5 text-base font-bold text-ember-primary">
+            {formatCurrency(expenseReportQuery.data?.data.grandTotal)}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('attendance')}
+          className={`card-surface rounded-2xl p-3 text-left transition-colors ${
+            section === 'attendance' ? 'border-ember-primary ring-1 ring-ember-primary/30' : ''
+          }`}
+        >
+          <p className="text-[11px] font-medium text-ember-muted">Present (வருகை)</p>
+          <p className="num-cell mt-0.5 text-base font-bold text-ember-text">
+            {totalAttPresent} / {attSummary.reduce((s, r) => s + r.totalMarkedDays, 0)}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('functions')}
+          className={`card-surface rounded-2xl p-3 text-left transition-colors ${
+            section === 'functions' ? 'border-ember-primary ring-1 ring-ember-primary/30' : ''
+          }`}
+        >
+          <p className="text-[11px] font-medium text-ember-muted">Functions (வசூல்)</p>
+          <p className="num-cell mt-0.5 text-base font-bold text-[#3F7658]">
+            {formatCurrency(totalFuncCollected)}
+          </p>
+        </button>
+      </div>
+
+      {/* A. Food Production & Sales Report */}
+      {section === 'food' && (
+        <div className="space-y-4">
+          {foodHistoryQuery.isLoading && <LoadingState />}
+          {!foodHistoryQuery.isLoading && foodRows.length === 0 && (
+            <EmptyState
+              title="No food entries recorded"
+              description={`No food production or sales records found between ${fromDate} and ${toDate}.`}
+            />
+          )}
+          {foodRows.length > 0 && (
+            <>
+              <div className="card-surface grid grid-cols-3 divide-x divide-ember-border/60 overflow-hidden rounded-2xl text-center">
+                <div className="bg-[#FAF7F2] p-3">
+                  <p className="text-[11px] font-medium text-ember-muted">Items</p>
+                  <p className="num-cell mt-0.5 text-lg font-semibold text-ember-text">
+                    {foodRows.length}
+                  </p>
+                </div>
+                <div className="bg-ember-card p-3">
+                  <p className="text-[11px] font-medium text-ember-muted">Total Cooked</p>
+                  <p className="num-cell mt-0.5 text-lg font-semibold text-ember-text">
+                    {formatQty(totalCooked)}
+                  </p>
+                </div>
+                <div className="bg-[#3F7658]/5 p-3">
+                  <p className="text-[11px] font-medium text-ember-muted">Total Sold</p>
+                  <p className="num-cell mt-0.5 text-lg font-semibold text-[#3F7658]">
+                    {formatQty(totalSold)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 md:hidden">
+                {foodRows.map((r) => (
+                  <div key={`${r.name}-${r.unit}`} className="card-surface p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ember-text">{r.name}</p>
+                        {r.englishName && <p className="truncate text-xs text-ember-muted">{r.englishName}</p>}
+                      </div>
+                      <StatusBadge status={r.unit} />
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 divide-x divide-ember-border/60 rounded-xl border border-ember-border/60 bg-ember-bg text-center text-xs">
+                      <div className="p-2">
+                        <p className="text-ember-muted">Cooked</p>
+                        <p className="num-cell mt-0.5 font-semibold">{formatQty(r.cooked)}</p>
+                      </div>
+                      <div className="p-2">
+                        <p className="text-ember-muted">Sold</p>
+                        <p className="num-cell mt-0.5 font-semibold text-ember-success">{formatQty(r.sold)}</p>
+                      </div>
+                      <div className="p-2">
+                        <p className="text-ember-muted">Remaining</p>
+                        <p className="num-cell mt-0.5 font-semibold">{formatQty(r.remaining)}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="card-surface hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="table-header">
+                    <tr>
+                      <th className="px-4 py-3">Food Item</th>
+                      <th className="px-4 py-3">Unit</th>
+                      <th className="px-4 py-3 text-right">Cooked</th>
+                      <th className="px-4 py-3 text-right">Sold</th>
+                      <th className="px-4 py-3 text-right">Remaining</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ember-border/60">
+                    {foodRows.map((r) => (
+                      <tr key={`${r.name}-${r.unit}`}>
+                        <td className="px-4 py-3 font-semibold">{r.name}</td>
+                        <td className="px-4 py-3">{r.unit}</td>
+                        <td className="num-cell px-4 py-3 text-right">{formatQty(r.cooked)}</td>
+                        <td className="num-cell px-4 py-3 text-right font-semibold text-ember-success">
+                          {formatQty(r.sold)}
+                        </td>
+                        <td className="num-cell px-4 py-3 text-right">{formatQty(r.remaining)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* B. Expense Report */}
+      {section === 'expenses' && (
+        <div className="space-y-4">
+          {expenseReportQuery.isLoading && <LoadingState />}
+          <div className="card-surface grid grid-cols-2 divide-x divide-ember-border/60 overflow-hidden rounded-2xl text-center">
+            <div className="bg-[#FAF7F2] p-3.5">
+              <p className="text-[11px] font-medium text-ember-muted">Total Expenses</p>
+              <p className="num-cell mt-0.5 text-lg font-semibold text-ember-text">
+                {formatCurrency(expenseReportQuery.data?.data.grandTotal)}
+              </p>
+            </div>
+            <div className="bg-ember-card p-3.5">
+              <p className="text-[11px] font-medium text-ember-muted">Entries</p>
+              <p className="num-cell mt-0.5 text-lg font-semibold text-ember-text">
+                {totalExpensesCount}
+              </p>
+            </div>
+          </div>
+
+          {(expenseReportQuery.data?.data.byCategory ?? []).length > 0 && (
+            <div className="card-surface overflow-hidden rounded-2xl">
+              <div className="border-b border-ember-border/60 bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-ember-muted">
+                By Category
+              </div>
+              <div className="divide-y divide-ember-border/60">
+                {(expenseReportQuery.data?.data.byCategory ?? []).map((c) => (
+                  <div key={c.categoryName} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-ember-text">{c.categoryName}</span>
+                      <span className="ml-2 text-xs text-ember-muted">({c.count})</span>
+                    </div>
+                    <span className="num-cell shrink-0 font-semibold">{formatCurrency(c.totalAmount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {expMethodMap.size > 0 && (
+            <div className="card-surface overflow-hidden rounded-2xl">
+              <div className="border-b border-ember-border/60 bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-ember-muted">
+                By Payment Method
+              </div>
+              <div className="divide-y divide-ember-border/60">
+                {Array.from(expMethodMap.entries()).map(([method, amt]) => (
+                  <div key={method} className="flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm">
+                    <span className="font-medium text-ember-muted">{method}</span>
+                    <span className="num-cell font-semibold text-ember-text">{formatCurrency(amt)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(expensesListQuery.data?.data ?? []).length > 0 && (
+            <div className="card-surface overflow-hidden rounded-2xl">
+              <div className="border-b border-ember-border/60 bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-ember-muted">
+                Expense Entries
+              </div>
+              <div className="divide-y divide-ember-border/60">
+                {(expensesListQuery.data?.data ?? []).map((exp) => (
+                  <div key={exp.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-ember-text">{exp.description}</p>
+                      <p className="text-xs text-ember-muted">
+                        {formatDateDisplay(exp.expenseDate)} · {exp.category.name} · {exp.paymentMethod}
+                      </p>
+                    </div>
+                    <span className="num-cell shrink-0 font-semibold">{formatCurrency(exp.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* C. Staff Attendance Report */}
+      {section === 'attendance' && (
+        <div className="space-y-4">
+          {attendanceReportQuery.isLoading && <LoadingState />}
+          {attSummary.length === 0 ? (
+            <EmptyState title="No attendance records for this period" />
+          ) : (
+            <>
+              <div className="card-surface grid grid-cols-3 divide-x divide-ember-border/60 overflow-hidden rounded-2xl text-center">
+                <div className="bg-[#FAF7F2] p-3">
+                  <p className="text-[11px] font-medium text-ember-muted">Staff</p>
+                  <p className="num-cell mt-0.5 text-lg font-semibold text-ember-text">
+                    {attSummary.length}
+                  </p>
+                </div>
+                <div className="bg-[#3F7658]/5 p-3">
+                  <p className="text-[11px] font-medium text-ember-muted">Total Present</p>
+                  <p className="num-cell mt-0.5 text-lg font-semibold text-[#3F7658]">
+                    {totalAttPresent}
+                  </p>
+                </div>
+                <div className="bg-[#B9433D]/5 p-3">
+                  <p className="text-[11px] font-medium text-ember-muted">Total Absent</p>
+                  <p className="num-cell mt-0.5 text-lg font-semibold text-ember-error">
+                    {totalAttAbsent}
+                  </p>
+                </div>
+              </div>
+
+              <div className="card-surface overflow-hidden rounded-2xl">
+                <div className="border-b border-ember-border/60 bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-ember-muted">
+                  Staff Summary
+                </div>
+                <div className="divide-y divide-ember-border/60">
+                  {attSummary.map((row) => (
+                    <div key={row.staffId} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ember-text">{row.fullName}</p>
+                        <p className="truncate text-xs text-ember-muted">{row.designation}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3 text-xs">
+                        <span className="rounded-full bg-[#3F7658]/10 px-2.5 py-1 font-semibold text-[#3F7658]">
+                          P: {row.present}
+                        </span>
+                        <span className="rounded-full bg-[#B9433D]/10 px-2.5 py-1 font-semibold text-ember-error">
+                          A: {row.absent}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {(attendanceListQuery.data?.data ?? []).length > 0 && (
+            <div className="card-surface overflow-hidden rounded-2xl">
+              <div className="border-b border-ember-border/60 bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-ember-muted">
+                Recent Attendance Log
+              </div>
+              <div className="divide-y divide-ember-border/60">
+                {(attendanceListQuery.data?.data ?? []).slice(0, 20).map((rec) => (
+                  <div key={rec.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-ember-text">{rec.staff?.fullName ?? 'Staff'}</span>
+                      <span className="ml-2 text-ember-muted">{formatDateDisplay(rec.attendanceDate)}</span>
+                    </div>
+                    <StatusBadge status={rec.status} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* E. Function Orders Report */}
+      {section === 'functions' && (
+        <div className="space-y-4">
+          {functionsQuery.isLoading && <LoadingState />}
+          <div className="card-surface grid grid-cols-3 divide-x divide-ember-border/60 overflow-hidden rounded-2xl text-center">
+            <div className="bg-[#FAF7F2] p-3">
+              <p className="text-[11px] font-medium text-ember-muted">Orders</p>
+              <p className="num-cell mt-0.5 text-lg font-semibold text-ember-text">
+                {periodOrders.length}
+              </p>
+            </div>
+            <div className="bg-[#3F7658]/5 p-3">
+              <p className="text-[11px] font-medium text-ember-muted">Collected</p>
+              <p className="num-cell mt-0.5 truncate text-sm font-semibold text-[#3F7658] sm:text-base">
+                {formatCurrency(totalFuncCollected)}
+              </p>
+            </div>
+            <div className="bg-[#D49A53]/10 p-3">
+              <p className="text-[11px] font-medium text-ember-muted">Pending</p>
+              <p className="num-cell mt-0.5 truncate text-sm font-semibold text-ember-primary sm:text-base">
+                {formatCurrency(totalFuncOutstanding)}
+              </p>
+            </div>
+          </div>
+
+          {periodOrders.length === 0 ? (
+            <EmptyState title="No function orders in this period" />
+          ) : (
+            <div className="space-y-2.5">
+              {periodOrders.map((o) => (
+                <div key={o.id} className="card-surface space-y-2.5 p-4 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-ember-text">{o.customerName}</p>
+                      <p className="text-xs text-ember-muted">
+                        {formatDateDisplay(o.eventDate)} · {o.eventType} · {o.guestCount} Members
+                      </p>
+                    </div>
+                    <StatusBadge status={o.status} />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-ember-border/60 bg-ember-bg p-2.5 text-center text-xs">
+                    <div>
+                      <p className="text-ember-muted">Total</p>
+                      <p className="num-cell font-semibold">{formatCurrency(o.agreedTotal)}</p>
+                    </div>
+                    <div>
+                      <p className="text-ember-muted">Paid</p>
+                      <p className="num-cell font-semibold text-ember-success">{formatCurrency(o.totalPaid)}</p>
+                    </div>
+                    <div>
+                      <p className="text-ember-muted">Due</p>
+                      <p className="num-cell font-semibold text-ember-primary">{formatCurrency(o.outstandingBalance)}</p>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <Link
+                      to={`/functions/${o.id}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-ember-primary hover:underline"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>Open Function Report</span>
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

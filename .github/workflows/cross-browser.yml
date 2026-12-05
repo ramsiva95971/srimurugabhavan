@@ -1,0 +1,69 @@
+name: RestaurantOS Cross-Browser E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 0'
+
+jobs:
+  cross-browser:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: restaurantos
+          POSTGRES_PASSWORD: restaurantos_test_password
+          POSTGRES_DB: restaurantos_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      PORT: 3000
+      DATABASE_URL: postgresql://restaurantos:restaurantos_test_password@127.0.0.1:5433/restaurantos_test?schema=public
+      JWT_ACCESS_SECRET: ci-test-access-secret-must-be-at-least-32-chars
+      JWT_REFRESH_SECRET: ci-test-refresh-secret-must-be-at-least-32-chars
+      SEED_OWNER_EMAIL: owner@srimurugabhavan.local
+      SEED_OWNER_PASSWORD: ChangeMeImmediately!123
+      E2E_OWNER_EMAIL: owner@srimurugabhavan.local
+      E2E_OWNER_PASSWORD: ChangeMeImmediately!123
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies & all Playwright browsers
+        run: |
+          npm ci
+          npm --prefix frontend ci
+          npx --prefix frontend playwright install --with-deps chromium firefox webkit
+
+      - name: Setup test DB & build frontend
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx tsx prisma/seed.ts
+          npm --prefix frontend run build
+
+      - name: Run full cross-browser E2E suite
+        run: |
+          npx tsx src/server.ts &
+          npm --prefix frontend run preview -- --port 4173 &
+          sleep 5
+          npm --prefix frontend run test:e2e:cross-browser
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-cross-browser
+          path: frontend/playwright-report
+          retention-days: 7

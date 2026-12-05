@@ -1,0 +1,134 @@
+name: RestaurantOS QA CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  unit-and-api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: restaurantos
+          POSTGRES_PASSWORD: restaurantos_test_password
+          POSTGRES_DB: restaurantos_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://restaurantos:restaurantos_test_password@127.0.0.1:5433/restaurantos_test?schema=public
+      TEST_DATABASE_URL: postgresql://restaurantos:restaurantos_test_password@127.0.0.1:5433/restaurantos_test?schema=public
+      JWT_ACCESS_SECRET: ci-test-access-secret-must-be-at-least-32-chars
+      JWT_REFRESH_SECRET: ci-test-refresh-secret-must-be-at-least-32-chars
+      SEED_OWNER_EMAIL: owner@srimurugabhavan.local
+      SEED_OWNER_PASSWORD: ChangeMeImmediately!123
+      RUN_LIVE_DB_TESTS: 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install backend & frontend dependencies
+        run: |
+          npm ci
+          npm --prefix frontend ci
+
+      - name: Prisma generate, migrate, and seed test DB
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx tsx prisma/seed.ts
+
+      - name: Backend & frontend typecheck
+        run: |
+          npm run typecheck
+          npm --prefix frontend run typecheck
+
+      - name: Backend & frontend unit tests
+        run: |
+          npx vitest run tests/unit
+          npm --prefix frontend run test:unit
+
+      - name: Backend API & live DB integration tests
+        run: npx vitest run tests/integration
+
+      - name: Production builds
+        run: |
+          npm run build
+          npm --prefix frontend run build
+
+  e2e-chromium:
+    needs: unit-and-api
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: restaurantos
+          POSTGRES_PASSWORD: restaurantos_test_password
+          POSTGRES_DB: restaurantos_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      PORT: 3000
+      DATABASE_URL: postgresql://restaurantos:restaurantos_test_password@127.0.0.1:5433/restaurantos_test?schema=public
+      JWT_ACCESS_SECRET: ci-test-access-secret-must-be-at-least-32-chars
+      JWT_REFRESH_SECRET: ci-test-refresh-secret-must-be-at-least-32-chars
+      SEED_OWNER_EMAIL: owner@srimurugabhavan.local
+      SEED_OWNER_PASSWORD: ChangeMeImmediately!123
+      E2E_OWNER_EMAIL: owner@srimurugabhavan.local
+      E2E_OWNER_PASSWORD: ChangeMeImmediately!123
+      CORS_ORIGINS: http://localhost:4173,http://127.0.0.1:4173
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies & Chromium
+        run: |
+          npm ci
+          npm --prefix frontend ci
+          npx --prefix frontend playwright install --with-deps chromium
+
+      - name: Setup test DB & build frontend
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx tsx prisma/seed.ts
+          npm --prefix frontend run build
+
+      - name: Start backend & preview server and run Chromium regression
+        run: |
+          npx tsx src/server.ts &
+          npm --prefix frontend run preview -- --port 4173 &
+          npx --prefix frontend wait-on http://localhost:4173 http://localhost:3000/api/v1/health || sleep 5
+          npm --prefix frontend run test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-chromium
+          path: frontend/playwright-report
+          retention-days: 7

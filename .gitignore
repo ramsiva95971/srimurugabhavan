@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+backups/
+.env
+.env.local
+.env.*.local
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+whatsapp-config.json
+playwright-report/
+test-results/
+dev-dist/
