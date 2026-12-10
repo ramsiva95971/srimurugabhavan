@@ -43,6 +43,8 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
   const now = new Date();
   const [deactivateTarget, setDeactivateTarget] = useState<StaffMember | null>(null);
   const [activateTarget, setActivateTarget] = useState<StaffMember | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StaffMember | null>(null);
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [historyStaffId, setHistoryStaffId] = useState<string | null>(null);
   const [summaryYear, setSummaryYear] = useState(now.getFullYear());
   const [summaryMonth, setSummaryMonth] = useState(now.getMonth() + 1);
@@ -276,6 +278,24 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
     },
     onError: (err) => {
       showToast(getApiErrorMessage(err, 'Failed to activate'), 'error');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest<{ id: string; deleted: boolean }>(`/staff/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      setDeleteStep(1);
+      setModalOpen(false);
+      setEditing(null);
+      showToast('Staff member deleted · ஊழியர் நீக்கப்பட்டார்');
+      void queryClient.invalidateQueries({ queryKey: ['staff'] });
+      void queryClient.invalidateQueries({ queryKey: ['attendance-active-staff'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-today'] });
+    },
+    onError: (err) => {
+      showToast(getApiErrorMessage(err, 'Failed to delete staff member'), 'error');
     },
   });
 
@@ -683,13 +703,29 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
               )}
             </div>
           </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border px-4 py-2 text-sm font-semibold">
-              Cancel
-            </button>
-            <button type="submit" disabled={saveMutation.isPending} className="rounded-lg bg-ember-primary hover:bg-ember-primary-hover px-4 py-2 text-sm font-semibold text-white">
-              Save
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {editing ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTarget(editing);
+                  setDeleteStep(1);
+                }}
+                className="rounded-lg border border-ember-error/40 bg-ember-error/10 px-3.5 py-2 text-sm font-semibold text-ember-error hover:bg-ember-error/15"
+              >
+                Delete · நீக்கு
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border px-4 py-2 text-sm font-semibold">
+                Cancel
+              </button>
+              <button type="submit" disabled={saveMutation.isPending} className="rounded-lg bg-ember-primary hover:bg-ember-primary-hover px-4 py-2 text-sm font-semibold text-white">
+                Save
+              </button>
+            </div>
           </div>
         </form>
       </Modal>
@@ -1071,6 +1107,37 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
         loading={activateMutation.isPending}
         onCancel={() => setActivateTarget(null)}
         onConfirm={() => activateTarget && activateMutation.mutate(activateTarget.id)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={
+          deleteStep === 1
+            ? 'Delete Staff Member? (1/2) · ஊழியரை நீக்கவா?'
+            : 'Final Confirmation (2/2) · இறுதி உறுதிப்படுத்தல்'
+        }
+        message={
+          deleteStep === 1
+            ? `Are you sure you want to delete ${deleteTarget?.fullName ?? ''}?`
+            : `Permanently delete ${deleteTarget?.fullName ?? ''} and all their attendance, advance, and salary history? This cannot be undone.`
+        }
+        confirmLabel={
+          deleteStep === 1 ? 'Yes, Continue · தொடர்' : 'Delete Permanently · நிரந்தரமாக நீக்கு'
+        }
+        destructive
+        loading={deleteMutation.isPending}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteStep(1);
+        }}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          if (deleteStep === 1) {
+            setDeleteStep(2);
+          } else {
+            deleteMutation.mutate(deleteTarget.id);
+          }
+        }}
       />
     </div>
   );

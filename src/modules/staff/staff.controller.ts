@@ -74,6 +74,15 @@ export class StaffController {
     }
   }
 
+  async deleteStaff(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await staffService.deleteStaff(extractActorContext(req), req.params.id);
+      sendSuccess(req, res, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getStaffHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const query = req.query as unknown as StaffHistoryQuery;

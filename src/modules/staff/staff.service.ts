@@ -202,6 +202,66 @@ export class StaffService {
     return this.setStaffActiveState(actor, id, true);
   }
 
+  async deleteStaff(actor: ActorContext, id: string) {
+    const existing = await prisma.staff.findFirst({
+      where: { id, restaurantId: actor.restaurantId },
+    });
+
+    if (!existing) {
+      throw new NotFoundError('Staff member not found', 'STAFF_NOT_FOUND');
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const salaryRecords = await tx.salaryRecord.findMany({
+        where: { staffId: existing.id },
+        select: { id: true },
+      });
+      const salaryRecordIds = salaryRecords.map((r) => r.id);
+
+      if (salaryRecordIds.length > 0) {
+        await tx.salaryAdvanceAllocation.deleteMany({
+          where: { salaryRecordId: { in: salaryRecordIds } },
+        });
+        await tx.salaryDeduction.deleteMany({
+          where: { salaryRecordId: { in: salaryRecordIds } },
+        });
+        await tx.salaryPayment.deleteMany({
+          where: { salaryRecordId: { in: salaryRecordIds } },
+        });
+        await tx.salaryRecord.deleteMany({
+          where: { staffId: existing.id },
+        });
+      }
+
+      await tx.staffAdvance.deleteMany({
+        where: { staffId: existing.id },
+      });
+      await tx.attendance.deleteMany({
+        where: { staffId: existing.id },
+      });
+      await tx.staff.delete({
+        where: { id: existing.id },
+      });
+
+      await auditService.log(
+        {
+          actorId: actor.ownerId,
+          actorEmail: actor.email,
+          action: 'STAFF_DELETE',
+          entityType: 'Staff',
+          entityId: existing.id,
+          requestId: actor.requestId,
+          beforeData: existing,
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    return { id: existing.id, deleted: true };
+  }
+
   async getStaffHistory(restaurantId: string, id: string, year?: number, month?: number) {
     const staff = await prisma.staff.findFirst({
       where: { id, restaurantId },

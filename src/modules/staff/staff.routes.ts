@@ -39,6 +39,12 @@ router.patch(
   staffController.updateStaff.bind(staffController),
 );
 
+router.delete(
+  '/:id',
+  validateRequest({ params: staffUuidParamSchema }),
+  staffController.deleteStaff.bind(staffController),
+);
+
 router.post(
   '/:id/deactivate',
   validateRequest({ params: staffUuidParamSchema }),
