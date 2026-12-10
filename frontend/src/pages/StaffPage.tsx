@@ -159,7 +159,7 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
       let remainingSalary = detail.monthlySummary.payroll.rawOutstandingBalance;
 
       if (!salaryId) {
-        const created = await apiRequest<SalaryRecord>('/payroll/salaries/generate', {
+        const created = await apiRequest<SalaryRecord>('/payroll/salaries', {
           method: 'POST',
           idempotencyKey: newIdempotencyKey(),
           body: JSON.stringify({
@@ -189,7 +189,7 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
       }
 
       if (opts.payAfterDeduct && Number(payAmount) > 0) {
-        await apiRequest(`/payroll/salaries/${salaryId}/pay`, {
+        await apiRequest(`/payroll/salaries/${salaryId}/payments`, {
           method: 'POST',
           idempotencyKey: newIdempotencyKey(),
           body: JSON.stringify({
