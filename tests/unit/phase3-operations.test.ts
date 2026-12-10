@@ -18,7 +18,7 @@ import { staffService } from '../../src/modules/staff/staff.service';
 vi.mock('../../src/database/prisma', () => {
   const mockTx = {
     staff: { create: vi.fn(), update: vi.fn() },
-    attendance: { create: vi.fn(), update: vi.fn() },
+    attendance: { create: vi.fn(), update: vi.fn(), delete: vi.fn() },
     staffAdvance: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     salaryRecord: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     salaryDeduction: { create: vi.fn() },
@@ -27,7 +27,7 @@ vi.mock('../../src/database/prisma', () => {
     functionOrder: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     functionPayment: { create: vi.fn() },
     expenseCategory: { create: vi.fn(), update: vi.fn() },
-    expense: { create: vi.fn() },
+    expense: { create: vi.fn(), update: vi.fn(), delete: vi.fn() },
     supplier: {
       create: vi.fn(),
       update: vi.fn(),
@@ -51,6 +51,7 @@ vi.mock('../../src/database/prisma', () => {
       salaryRecord: { findUnique: vi.fn(), findFirst: vi.fn() },
       functionOrder: { findFirst: vi.fn() },
       expenseCategory: { findUnique: vi.fn(), findFirst: vi.fn() },
+      expense: { findFirst: vi.fn() },
       supplier: { findUnique: vi.fn(), findFirst: vi.fn() },
       purchaseBill: { findUnique: vi.fn(), findFirst: vi.fn() },
       auditLog: { create: vi.fn() },
@@ -207,5 +208,92 @@ describe('Phase 3 Business Operations Unit Tests', () => {
         reason: 'Damaged rice bags',
       }),
     ).rejects.toThrow(ValidationError);
+  });
+
+  it('Expenses: allows same-day edit and rejects past-date edit', async () => {
+    const mockTx = (prisma as unknown as { __mockTx: { expense: { update: ReturnType<typeof vi.fn> } } }).__mockTx;
+    const todayDate = new Date(`${todayBusinessDate()}T00:00:00.000Z`);
+    vi.mocked(prisma.expense.findFirst).mockResolvedValueOnce({
+      id: 'exp-1',
+      restaurantId: actor.restaurantId,
+      categoryId: 'cat-1',
+      expenseDate: todayDate,
+      amount: toDecimal('100.00'),
+      description: 'Tea',
+      category: { id: 'cat-1', name: 'Misc' },
+    } as never);
+    mockTx.expense.update.mockResolvedValueOnce({
+      id: 'exp-1',
+      amount: toDecimal('150.00'),
+      description: 'Tea & snacks',
+    });
+
+    const updated = await expensesService.updateExpense(actor, 'exp-1', {
+      amount: '150.00',
+      description: 'Tea & snacks',
+    });
+    expect(updated.description).toBe('Tea & snacks');
+
+    vi.mocked(prisma.expense.findFirst).mockResolvedValueOnce({
+      id: 'exp-2',
+      restaurantId: actor.restaurantId,
+      categoryId: 'cat-1',
+      expenseDate: new Date('2020-01-01T00:00:00.000Z'),
+      amount: toDecimal('100.00'),
+      description: 'Old',
+      category: { id: 'cat-1', name: 'Misc' },
+    } as never);
+
+    await expect(
+      expensesService.updateExpense(actor, 'exp-2', { description: 'Edited' }),
+    ).rejects.toThrow(UnprocessableEntityError);
+  });
+
+  it('Expenses: allows same-day delete and rejects past-date delete', async () => {
+    const mockTx = (prisma as unknown as { __mockTx: { expense: { delete: ReturnType<typeof vi.fn> } } }).__mockTx;
+    const todayDate = new Date(`${todayBusinessDate()}T00:00:00.000Z`);
+    vi.mocked(prisma.expense.findFirst).mockResolvedValueOnce({
+      id: 'exp-1',
+      restaurantId: actor.restaurantId,
+      expenseDate: todayDate,
+      category: { id: 'cat-1', name: 'Misc' },
+    } as never);
+    mockTx.expense.delete.mockResolvedValueOnce({ id: 'exp-1' });
+
+    const res = await expensesService.deleteExpense(actor, 'exp-1');
+    expect(res).toEqual({ id: 'exp-1', deleted: true });
+
+    vi.mocked(prisma.expense.findFirst).mockResolvedValueOnce({
+      id: 'exp-2',
+      restaurantId: actor.restaurantId,
+      expenseDate: new Date('2020-01-01T00:00:00.000Z'),
+      category: { id: 'cat-1', name: 'Misc' },
+    } as never);
+
+    await expect(expensesService.deleteExpense(actor, 'exp-2')).rejects.toThrow(
+      UnprocessableEntityError,
+    );
+  });
+
+  it('Attendance: allows same-day delete and rejects past-date delete', async () => {
+    const mockTx = (prisma as unknown as { __mockTx: { attendance: { delete: ReturnType<typeof vi.fn> } } }).__mockTx;
+    const todayDate = new Date(`${todayBusinessDate()}T00:00:00.000Z`);
+    vi.mocked(prisma.attendance.findFirst).mockResolvedValueOnce({
+      id: 'att-1',
+      attendanceDate: todayDate,
+    } as never);
+    mockTx.attendance.delete.mockResolvedValueOnce({ id: 'att-1' });
+
+    const res = await attendanceService.deleteAttendance(actor, 'att-1');
+    expect(res).toEqual({ id: 'att-1', deleted: true });
+
+    vi.mocked(prisma.attendance.findFirst).mockResolvedValueOnce({
+      id: 'att-2',
+      attendanceDate: new Date('2020-01-01T00:00:00.000Z'),
+    } as never);
+
+    await expect(attendanceService.deleteAttendance(actor, 'att-2')).rejects.toThrow(
+      UnprocessableEntityError,
+    );
   });
 });

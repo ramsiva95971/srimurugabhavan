@@ -8,6 +8,7 @@ import type {
   ExpenseReportQuery,
   ListExpensesQuery,
   UpdateExpenseCategoryInput,
+  UpdateExpenseInput,
 } from './expenses.schema';
 
 export class ExpensesController {
@@ -52,6 +53,31 @@ export class ExpensesController {
         req.body as CreateExpenseInput,
       );
       sendSuccess(req, res, created, 201);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async updateExpense(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const updated = await expensesService.updateExpense(
+        extractActorContext(req),
+        req.params.id,
+        req.body as UpdateExpenseInput,
+      );
+      sendSuccess(req, res, updated);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async deleteExpense(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const deleted = await expensesService.deleteExpense(
+        extractActorContext(req),
+        req.params.id,
+      );
+      sendSuccess(req, res, deleted);
     } catch (error) {
       next(error);
     }

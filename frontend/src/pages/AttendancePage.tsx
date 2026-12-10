@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Check, CheckCheck, ChevronLeft, ChevronRight, Lock, Search, X } from 'lucide-react';
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Lock, Search, Trash2, X } from 'lucide-react';
 import { apiRequest, getApiErrorMessage, newIdempotencyKey } from '../lib/api';
 import { formatDateDisplay, todayIsoDate } from '../lib/format';
 import { useToast } from '../lib/toast';
@@ -186,6 +186,30 @@ export function AttendancePage({
     },
     onError: (err) => {
       showToast(getApiErrorMessage(err, 'Failed to save attendance'), 'error');
+    },
+  });
+
+  const deleteAttendanceMutation = useMutation({
+    mutationFn: (attendanceId: string) =>
+      apiRequest<{ id: string; deleted: boolean }>(`/attendance/${attendanceId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_res, attendanceId) => {
+      showToast('Attendance cleared · வருகை பதிவு நீக்கப்பட்டது');
+      const clearedRecord = (dayAttendanceQuery.data?.data ?? []).find((a) => a.id === attendanceId);
+      if (clearedRecord) {
+        setDraftStatuses((prev) => {
+          const next = { ...prev };
+          delete next[clearedRecord.staffId];
+          return next;
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['attendance-day', date] });
+      void queryClient.invalidateQueries({ queryKey: ['attendance-report'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-today'] });
+    },
+    onError: (err) => {
+      showToast(getApiErrorMessage(err, 'Failed to delete attendance'), 'error');
     },
   });
 
@@ -485,6 +509,19 @@ export function AttendancePage({
                           >
                             <X className="h-4 w-4" />
                           </button>
+
+                          {!isPastLocked && saved && (
+                            <button
+                              type="button"
+                              aria-label={`Clear ${s.fullName} attendance`}
+                              title="Delete today's attendance · நீக்கு"
+                              disabled={deleteAttendanceMutation.isPending}
+                              onClick={() => deleteAttendanceMutation.mutate(saved.id)}
+                              className="flex h-9 w-9 items-center justify-center rounded-full border border-ember-border bg-white text-ember-muted transition-all hover:border-ember-error/50 hover:text-ember-error disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );

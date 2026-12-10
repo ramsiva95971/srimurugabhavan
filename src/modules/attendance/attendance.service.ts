@@ -145,6 +145,47 @@ export class AttendanceService {
     });
   }
 
+  async deleteAttendance(actor: ActorContext, id: string) {
+    const existing = await prisma.attendance.findFirst({
+      where: { id, staff: { restaurantId: actor.restaurantId } },
+    });
+
+    if (!existing) {
+      throw new NotFoundError('Attendance record not found', 'ATTENDANCE_NOT_FOUND');
+    }
+
+    const recordDateIso = existing.attendanceDate.toISOString().slice(0, 10);
+    if (recordDateIso < getLocalTodayIso()) {
+      throw new UnprocessableEntityError(
+        'Attendance for past dates is locked after 11:59 PM and cannot be modified',
+        'ATTENDANCE_DATE_LOCKED',
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.attendance.delete({
+        where: { id: existing.id },
+      });
+
+      await auditService.log(
+        {
+          actorId: actor.ownerId,
+          actorEmail: actor.email,
+          action: 'ATTENDANCE_DELETE',
+          entityType: 'Attendance',
+          entityId: existing.id,
+          requestId: actor.requestId,
+          beforeData: existing,
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    return { id: existing.id, deleted: true };
+  }
+
   async listAttendance(restaurantId: string, query: ListAttendanceQuery) {
     const { page, limit, skip } = parsePagination(query.page, query.limit);
 

@@ -35,6 +35,20 @@ export const createExpenseSchema = z.object({
   notes: z.string().trim().max(500).optional().nullable(),
 });
 
+export const updateExpenseSchema = z
+  .object({
+    categoryId: z.string().uuid('Valid categoryId is required').optional(),
+    amount: positiveMoneySchema.optional(),
+    paymentMethod: z.nativeEnum(PaymentMethod).optional(),
+    referenceNumber: z.string().trim().max(100).optional().nullable(),
+    paidTo: z.string().trim().max(150).optional().nullable(),
+    description: z.string().trim().min(1, 'Description is required').max(255).optional(),
+    notes: z.string().trim().max(500).optional().nullable(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided to update',
+  });
+
 export const listExpensesQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
@@ -54,5 +68,6 @@ export const expenseReportQuerySchema = z.object({
 export type CreateExpenseCategoryInput = z.infer<typeof createExpenseCategorySchema>;
 export type UpdateExpenseCategoryInput = z.infer<typeof updateExpenseCategorySchema>;
 export type CreateExpenseInput = z.infer<typeof createExpenseSchema>;
+export type UpdateExpenseInput = z.infer<typeof updateExpenseSchema>;
 export type ListExpensesQuery = z.infer<typeof listExpensesQuerySchema>;
 export type ExpenseReportQuery = z.infer<typeof expenseReportQuerySchema>;

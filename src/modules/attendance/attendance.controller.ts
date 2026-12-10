@@ -35,6 +35,18 @@ export class AttendanceController {
     }
   }
 
+  async deleteAttendance(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const deleted = await attendanceService.deleteAttendance(
+        extractActorContext(req),
+        req.params.id,
+      );
+      sendSuccess(req, res, deleted);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listAttendance(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await attendanceService.listAttendance(

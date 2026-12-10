@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   apiRequest,
   getApiErrorMessage,
@@ -63,6 +63,8 @@ export function ExpensesPage() {
   const toDate = period === 'weekly' ? weekRange.toDate : today;
 
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
+  const [deletingExpense, setDeletingExpense] = useState<ExpenseRecord | null>(null);
   const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   // Add expense form
@@ -133,6 +135,80 @@ export function ExpensesPage() {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest<ExpenseRecord>(`/expenses/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          categoryId: categoryId || activeCategories[0]?.id,
+          amount,
+          paymentMethod,
+          paidTo: paidTo || null,
+          description,
+        }),
+      }),
+    onSuccess: () => {
+      showToast('Expense updated · செலவு திருத்தப்பட்டது');
+      setAddModalOpen(false);
+      setEditingExpense(null);
+      setAmount('');
+      setDescription('');
+      setPaidTo('');
+      setFieldErrors({});
+      void queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      void queryClient.invalidateQueries({ queryKey: ['expenses-report'] });
+    },
+    onError: (err) => {
+      const { fieldErrors: mapped } = getApiValidationDetails(err);
+      if (Object.keys(mapped).length > 0) {
+        setFieldErrors(mapped);
+      }
+      showToast(getApiErrorMessage(err, 'Failed to update expense'), 'error');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest<{ id: string; deleted: boolean }>(`/expenses/${id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      showToast('Expense deleted · செலவு நீக்கப்பட்டது');
+      setDeletingExpense(null);
+      void queryClient.invalidateQueries({ queryKey: ['expenses'] });
+      void queryClient.invalidateQueries({ queryKey: ['expenses-report'] });
+    },
+    onError: (err) => {
+      showToast(getApiErrorMessage(err, 'Failed to delete expense'), 'error');
+    },
+  });
+
+  const openAddModal = () => {
+    setEditingExpense(null);
+    setExpenseDate(todayIsoDate());
+    setCategoryId(activeCategories[0]?.id ?? '');
+    setAmount('');
+    setPaymentMethod('CASH');
+    setPaidTo('');
+    setDescription('');
+    setFieldErrors({});
+    setShowMoreDetails(false);
+    setAddModalOpen(true);
+  };
+
+  const openEditModal = (exp: ExpenseRecord) => {
+    setEditingExpense(exp);
+    setExpenseDate(exp.expenseDate.slice(0, 10));
+    setCategoryId(exp.categoryId);
+    setAmount(String(exp.amount));
+    setPaymentMethod(exp.paymentMethod);
+    setPaidTo(exp.paidTo ?? '');
+    setDescription(exp.description);
+    setFieldErrors({});
+    setShowMoreDetails(Boolean(exp.paidTo || exp.paymentMethod !== 'CASH'));
+    setAddModalOpen(true);
+  };
+
   const activeCategories = (categoriesQuery.data?.data ?? []).filter((c) => c.isActive);
   const expenses = expensesQuery.data?.data ?? [];
 
@@ -144,10 +220,7 @@ export function ExpensesPage() {
         actions={
           <button
             type="button"
-            onClick={() => {
-              setExpenseDate(todayIsoDate());
-              setAddModalOpen(true);
-            }}
+            onClick={openAddModal}
             className="btn-primary"
           >
             <Plus className="h-4 w-4" />
@@ -158,9 +231,10 @@ export function ExpensesPage() {
 
       <Modal
         open={addModalOpen}
-        title="Add Expense"
+        title={editingExpense ? 'Edit Expense · செலவு திருத்து' : 'Add Expense · செலவு சேர்'}
         onClose={() => {
           setAddModalOpen(false);
+          setEditingExpense(null);
           setFieldErrors({});
         }}
       >
@@ -184,7 +258,11 @@ export function ExpensesPage() {
               return;
             }
             setFieldErrors({});
-            createMutation.mutate();
+            if (editingExpense) {
+              updateMutation.mutate(editingExpense.id);
+            } else {
+              createMutation.mutate();
+            }
           }}
           className="space-y-4"
         >
@@ -280,8 +358,9 @@ export function ExpensesPage() {
                 <input
                   type="date"
                   value={expenseDate}
+                  disabled={Boolean(editingExpense)}
                   onChange={(e) => setExpenseDate(e.target.value)}
-                  className="input-field"
+                  className="input-field disabled:opacity-60"
                   required
                 />
               </div>
@@ -313,18 +392,60 @@ export function ExpensesPage() {
           )}
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button type="button" onClick={() => setAddModalOpen(false)} className="btn-secondary">
+            <button
+              type="button"
+              onClick={() => {
+                setAddModalOpen(false);
+                setEditingExpense(null);
+              }}
+              className="btn-secondary"
+            >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={createMutation.isPending || activeCategories.length === 0}
+              disabled={createMutation.isPending || updateMutation.isPending || activeCategories.length === 0}
               className="btn-primary"
             >
-              {createMutation.isPending ? 'Saving...' : 'Save Expense'}
+              {createMutation.isPending || updateMutation.isPending
+                ? 'Saving...'
+                : editingExpense
+                  ? 'Update Expense · புதுப்பி'
+                  : 'Save Expense'}
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(deletingExpense)}
+        title="Delete Expense · செலவை நீக்கவா?"
+        onClose={() => setDeletingExpense(null)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-ember-text">
+            Are you sure you want to delete{' '}
+            <span className="font-semibold">{deletingExpense?.description}</span> (
+            <span className="font-semibold">{formatCurrency(deletingExpense?.amount)}</span>)?
+          </p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setDeletingExpense(null)}
+              className="btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleteMutation.isPending}
+              onClick={() => deletingExpense && deleteMutation.mutate(deletingExpense.id)}
+              className="btn-primary bg-ember-error hover:bg-ember-error/90"
+            >
+              {deleteMutation.isPending ? 'Deleting...' : 'Delete · நீக்கு'}
+            </button>
+          </div>
+        </div>
       </Modal>
 
       {/* Daily / Weekly / Monthly Switcher */}
@@ -376,26 +497,56 @@ export function ExpensesPage() {
         <>
           {/* Mobile Card List */}
           <div className="space-y-2.5 md:hidden">
-            {expenses.map((exp) => (
-              <div key={exp.id} className="card-surface p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ember-text">{exp.description}</p>
-                    <p className="mt-0.5 text-xs text-ember-muted">
-                      {exp.category.name} · {formatDateDisplay(exp.expenseDate)}
-                    </p>
+            {expenses.map((exp) => {
+              const isSameDay = exp.expenseDate.slice(0, 10) >= today;
+              return (
+                <div key={exp.id} className="card-surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ember-text">{exp.description}</p>
+                      <p className="mt-0.5 text-xs text-ember-muted">
+                        {exp.category.name} · {formatDateDisplay(exp.expenseDate)}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="num-cell font-semibold text-ember-text">
+                        {formatCurrency(exp.amount)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-medium text-ember-muted">
+                        {exp.paymentMethod}
+                      </p>
+                    </div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className="num-cell font-semibold text-ember-text">
-                      {formatCurrency(exp.amount)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] font-medium text-ember-muted">
-                      {exp.paymentMethod}
-                    </p>
+                  <div className="mt-2.5 flex items-center justify-end gap-2 border-t border-ember-border/50 pt-2">
+                    {isSameDay ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(exp)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-ember-border bg-[#FAF7F2] px-2.5 py-1 text-xs font-semibold text-ember-text hover:bg-ember-cream"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingExpense(exp)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-ember-error/30 bg-ember-error/10 px-2.5 py-1 text-xs font-semibold text-ember-error hover:bg-ember-error/15"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-ember-muted">
+                        <Lock className="h-3 w-3" />
+                        <span>Locked</span>
+                      </span>
+                    )}
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Desktop Table */}
@@ -408,20 +559,55 @@ export function ExpensesPage() {
                   <th className="px-4 py-3">Description</th>
                   <th className="px-4 py-3">Method</th>
                   <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ember-border/60">
-                {expenses.map((exp) => (
-                  <tr key={exp.id} className="table-row">
-                    <td className="px-4 py-3">{formatDateDisplay(exp.expenseDate)}</td>
-                    <td className="px-4 py-3 font-medium">{exp.category.name}</td>
-                    <td className="px-4 py-3">{exp.description}</td>
-                    <td className="px-4 py-3">{exp.paymentMethod}</td>
-                    <td className="num-cell px-4 py-3 text-right font-bold">
-                      {formatCurrency(exp.amount)}
-                    </td>
-                  </tr>
-                ))}
+                {expenses.map((exp) => {
+                  const isSameDay = exp.expenseDate.slice(0, 10) >= today;
+                  return (
+                    <tr key={exp.id} className="table-row">
+                      <td className="px-4 py-3">{formatDateDisplay(exp.expenseDate)}</td>
+                      <td className="px-4 py-3 font-medium">{exp.category.name}</td>
+                      <td className="px-4 py-3">{exp.description}</td>
+                      <td className="px-4 py-3">{exp.paymentMethod}</td>
+                      <td className="num-cell px-4 py-3 text-right font-bold">
+                        {formatCurrency(exp.amount)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {isSameDay ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label={`Edit ${exp.description}`}
+                              title="Edit expense · திருத்து"
+                              onClick={() => openEditModal(exp)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-ember-border bg-[#FAF7F2] text-ember-text hover:bg-ember-cream"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${exp.description}`}
+                              title="Delete expense · நீக்கு"
+                              onClick={() => setDeletingExpense(exp)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-ember-error/30 bg-ember-error/10 text-ember-error hover:bg-ember-error/15"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span
+                            title="Locked after 11:59 PM"
+                            className="inline-flex items-center gap-1 text-xs text-ember-muted"
+                          >
+                            <Lock className="h-3.5 w-3.5" />
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

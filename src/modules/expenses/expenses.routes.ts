@@ -10,6 +10,7 @@ import {
   expenseUuidParamSchema,
   listExpensesQuerySchema,
   updateExpenseCategorySchema,
+  updateExpenseSchema,
 } from './expenses.schema';
 
 const router = Router();
@@ -41,6 +42,18 @@ router.get(
   '/',
   validateRequest({ query: listExpensesQuerySchema }),
   expensesController.listExpenses.bind(expensesController),
+);
+
+router.patch(
+  '/:id',
+  validateRequest({ params: expenseUuidParamSchema, body: updateExpenseSchema }),
+  expensesController.updateExpense.bind(expensesController),
+);
+
+router.delete(
+  '/:id',
+  validateRequest({ params: expenseUuidParamSchema }),
+  expensesController.deleteExpense.bind(expensesController),
 );
 
 router.get(

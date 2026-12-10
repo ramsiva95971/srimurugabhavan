@@ -39,4 +39,10 @@ router.patch(
   attendanceController.updateAttendance.bind(attendanceController),
 );
 
+router.delete(
+  '/:id',
+  validateRequest({ params: attendanceIdParamSchema }),
+  attendanceController.deleteAttendance.bind(attendanceController),
+);
+
 export const attendanceRoutes = router;

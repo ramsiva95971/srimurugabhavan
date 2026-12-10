@@ -6,7 +6,7 @@ import {
   UnprocessableEntityError,
 } from '../../common/errors/app-error';
 import type { ActorContext } from '../../common/types/actor';
-import { parseUtcDate } from '../../common/utils/date';
+import { parseUtcDate, todayBusinessDate } from '../../common/utils/date';
 import { addDecimal, toDecimal } from '../../common/utils/decimal';
 import { buildPaginationMeta, parsePagination } from '../../common/utils/pagination';
 import { auditService } from '../audit/audit.service';
@@ -16,6 +16,7 @@ import type {
   ExpenseReportQuery,
   ListExpensesQuery,
   UpdateExpenseCategoryInput,
+  UpdateExpenseInput,
 } from './expenses.schema';
 
 export class ExpensesService {
@@ -162,6 +163,116 @@ export class ExpensesService {
 
       return created;
     });
+  }
+
+  async updateExpense(actor: ActorContext, id: string, input: UpdateExpenseInput) {
+    const existing = await prisma.expense.findFirst({
+      where: { id, restaurantId: actor.restaurantId },
+      include: { category: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundError('Expense not found', 'EXPENSE_NOT_FOUND');
+    }
+
+    const expenseDateIso = existing.expenseDate.toISOString().slice(0, 10);
+    if (expenseDateIso < todayBusinessDate()) {
+      throw new UnprocessableEntityError(
+        'Expenses for past dates are locked after 11:59 PM and cannot be modified',
+        'EXPENSE_DATE_LOCKED',
+      );
+    }
+
+    if (input.categoryId !== undefined && input.categoryId !== existing.categoryId) {
+      const category = await prisma.expenseCategory.findFirst({
+        where: { id: input.categoryId, restaurantId: actor.restaurantId },
+      });
+      if (!category) {
+        throw new NotFoundError('Expense category not found', 'EXPENSE_CATEGORY_NOT_FOUND');
+      }
+      if (!category.isActive) {
+        throw new UnprocessableEntityError(
+          `Expense category "${category.name}" is inactive`,
+          'EXPENSE_CATEGORY_INACTIVE',
+        );
+      }
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.expense.update({
+        where: { id: existing.id },
+        data: {
+          ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+          ...(input.amount !== undefined ? { amount: toDecimal(input.amount) } : {}),
+          ...(input.paymentMethod !== undefined ? { paymentMethod: input.paymentMethod } : {}),
+          ...(input.referenceNumber !== undefined ? { referenceNumber: input.referenceNumber } : {}),
+          ...(input.paidTo !== undefined ? { paidTo: input.paidTo } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        },
+        include: { category: true },
+      });
+
+      await auditService.log(
+        {
+          actorId: actor.ownerId,
+          actorEmail: actor.email,
+          action: 'EXPENSE_UPDATE',
+          entityType: 'Expense',
+          entityId: updated.id,
+          requestId: actor.requestId,
+          beforeData: existing,
+          afterData: updated,
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+
+      return updated;
+    });
+  }
+
+  async deleteExpense(actor: ActorContext, id: string) {
+    const existing = await prisma.expense.findFirst({
+      where: { id, restaurantId: actor.restaurantId },
+      include: { category: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundError('Expense not found', 'EXPENSE_NOT_FOUND');
+    }
+
+    const expenseDateIso = existing.expenseDate.toISOString().slice(0, 10);
+    if (expenseDateIso < todayBusinessDate()) {
+      throw new UnprocessableEntityError(
+        'Expenses for past dates are locked after 11:59 PM and cannot be deleted',
+        'EXPENSE_DATE_LOCKED',
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.expense.delete({
+        where: { id: existing.id },
+      });
+
+      await auditService.log(
+        {
+          actorId: actor.ownerId,
+          actorEmail: actor.email,
+          action: 'EXPENSE_DELETE',
+          entityType: 'Expense',
+          entityId: existing.id,
+          requestId: actor.requestId,
+          beforeData: existing,
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    });
+
+    return { id: existing.id, deleted: true };
   }
 
   async listExpenses(restaurantId: string, query: ListExpensesQuery) {
