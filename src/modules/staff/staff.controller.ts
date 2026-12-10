@@ -65,6 +65,15 @@ export class StaffController {
     }
   }
 
+  async activateStaff(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const updated = await staffService.activateStaff(extractActorContext(req), req.params.id);
+      sendSuccess(req, res, updated);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getStaffHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const query = req.query as unknown as StaffHistoryQuery;

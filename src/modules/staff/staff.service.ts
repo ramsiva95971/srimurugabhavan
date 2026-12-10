@@ -152,7 +152,7 @@ export class StaffService {
     });
   }
 
-  async deactivateStaff(actor: ActorContext, id: string) {
+  private async setStaffActiveState(actor: ActorContext, id: string, nextActive: boolean) {
     const existing = await prisma.staff.findFirst({
       where: { id, restaurantId: actor.restaurantId },
     });
@@ -161,26 +161,29 @@ export class StaffService {
       throw new NotFoundError('Staff member not found', 'STAFF_NOT_FOUND');
     }
 
-    if (!existing.isActive) {
-      throw new ConflictError('Staff member is already inactive', 'STAFF_ALREADY_INACTIVE');
+    if (existing.isActive === nextActive) {
+      throw new ConflictError(
+        nextActive ? 'Staff member is already active' : 'Staff member is already inactive',
+        nextActive ? 'STAFF_ALREADY_ACTIVE' : 'STAFF_ALREADY_INACTIVE',
+      );
     }
 
     return prisma.$transaction(async (tx) => {
       const updated = await tx.staff.update({
         where: { id: existing.id },
-        data: { isActive: false },
+        data: { isActive: nextActive },
       });
 
       await auditService.log(
         {
           actorId: actor.ownerId,
           actorEmail: actor.email,
-          action: 'STAFF_DEACTIVATE',
+          action: nextActive ? 'STAFF_ACTIVATE' : 'STAFF_DEACTIVATE',
           entityType: 'Staff',
           entityId: updated.id,
           requestId: actor.requestId,
-          beforeData: { isActive: true },
-          afterData: { isActive: false },
+          beforeData: { isActive: existing.isActive },
+          afterData: { isActive: nextActive },
           ipAddress: actor.ipAddress,
           userAgent: actor.userAgent,
         },
@@ -189,6 +192,14 @@ export class StaffService {
 
       return updated;
     });
+  }
+
+  async deactivateStaff(actor: ActorContext, id: string) {
+    return this.setStaffActiveState(actor, id, false);
+  }
+
+  async activateStaff(actor: ActorContext, id: string) {
+    return this.setStaffActiveState(actor, id, true);
   }
 
   async getStaffHistory(restaurantId: string, id: string, year?: number, month?: number) {

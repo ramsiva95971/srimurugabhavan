@@ -42,6 +42,7 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const now = new Date();
   const [deactivateTarget, setDeactivateTarget] = useState<StaffMember | null>(null);
+  const [activateTarget, setActivateTarget] = useState<StaffMember | null>(null);
   const [historyStaffId, setHistoryStaffId] = useState<string | null>(null);
   const [summaryYear, setSummaryYear] = useState(now.getFullYear());
   const [summaryMonth, setSummaryMonth] = useState(now.getMonth() + 1);
@@ -253,13 +254,28 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
       apiRequest<StaffMember>(`/staff/${id}/deactivate`, { method: 'POST' }),
     onSuccess: () => {
       setDeactivateTarget(null);
-      showToast('Staff member deactivated');
+      showToast('Staff member deactivated · ஊழியர் இடைநிறுத்தப்பட்டார்');
       void queryClient.invalidateQueries({ queryKey: ['staff'] });
       void queryClient.invalidateQueries({ queryKey: ['attendance-active-staff'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-today'] });
     },
     onError: (err) => {
       showToast(getApiErrorMessage(err, 'Failed to deactivate'), 'error');
+    },
+  });
+
+  const activateMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest<StaffMember>(`/staff/${id}/activate`, { method: 'POST' }),
+    onSuccess: () => {
+      setActivateTarget(null);
+      showToast('Staff member activated · ஊழியர் மீண்டும் செயல்படுத்தப்பட்டார்');
+      void queryClient.invalidateQueries({ queryKey: ['staff'] });
+      void queryClient.invalidateQueries({ queryKey: ['attendance-active-staff'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-today'] });
+    },
+    onError: (err) => {
+      showToast(getApiErrorMessage(err, 'Failed to activate'), 'error');
     },
   });
 
@@ -384,7 +400,7 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
                   >
                     Edit
                   </button>
-                  {s.isActive && (
+                  {s.isActive ? (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -394,6 +410,17 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
                       className="btn-sm-secondary justify-center border-ember-error/30 py-1 text-xs text-ember-error"
                     >
                       Deactivate
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActivateTarget(s);
+                      }}
+                      className="btn-sm-secondary justify-center border-[#3F7658]/40 py-1 text-xs text-[#3F7658]"
+                    >
+                      Activate
                     </button>
                   )}
                 </div>
@@ -460,7 +487,7 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
                     >
                       Edit
                     </button>
-                    {s.isActive && (
+                    {s.isActive ? (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -470,6 +497,17 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
                         className="rounded-lg border border-ember-error/30 px-2.5 py-1 text-xs font-semibold text-ember-error"
                       >
                         Deactivate
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActivateTarget(s);
+                        }}
+                        className="rounded-lg border border-[#3F7658]/40 px-2.5 py-1 text-xs font-semibold text-[#3F7658]"
+                      >
+                        Activate
                       </button>
                     )}
                   </td>
@@ -1023,6 +1061,16 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
         loading={deactivateMutation.isPending}
         onCancel={() => setDeactivateTarget(null)}
         onConfirm={() => deactivateTarget && deactivateMutation.mutate(deactivateTarget.id)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(activateTarget)}
+        title="Activate Staff Member? · ஊழியரை செயல்படுத்தவா?"
+        message={`Reactivate ${activateTarget?.fullName ?? ''}? They will appear in active staff and daily attendance again.`}
+        confirmLabel="Activate · செயல்படுத்து"
+        loading={activateMutation.isPending}
+        onCancel={() => setActivateTarget(null)}
+        onConfirm={() => activateTarget && activateMutation.mutate(activateTarget.id)}
       />
     </div>
   );

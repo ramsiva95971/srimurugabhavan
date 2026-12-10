@@ -45,6 +45,12 @@ router.post(
   staffController.deactivateStaff.bind(staffController),
 );
 
+router.post(
+  '/:id/activate',
+  validateRequest({ params: staffUuidParamSchema }),
+  staffController.activateStaff.bind(staffController),
+);
+
 router.get(
   '/:id/history',
   validateRequest({ params: staffUuidParamSchema, query: staffHistoryQuerySchema }),

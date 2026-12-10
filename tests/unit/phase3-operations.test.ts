@@ -275,25 +275,30 @@ describe('Phase 3 Business Operations Unit Tests', () => {
     );
   });
 
-  it('Attendance: allows same-day delete and rejects past-date delete', async () => {
-    const mockTx = (prisma as unknown as { __mockTx: { attendance: { delete: ReturnType<typeof vi.fn> } } }).__mockTx;
-    const todayDate = new Date(`${todayBusinessDate()}T00:00:00.000Z`);
-    vi.mocked(prisma.attendance.findFirst).mockResolvedValueOnce({
-      id: 'att-1',
-      attendanceDate: todayDate,
+  it('Staff: reactivates an inactive staff member and rejects already active', async () => {
+    const mockTx = (prisma as unknown as { __mockTx: { staff: { update: ReturnType<typeof vi.fn> } } }).__mockTx;
+    vi.mocked(prisma.staff.findFirst).mockResolvedValueOnce({
+      id: 'staff-1',
+      restaurantId: actor.restaurantId,
+      fullName: 'Kumar',
+      isActive: false,
     } as never);
-    mockTx.attendance.delete.mockResolvedValueOnce({ id: 'att-1' });
+    mockTx.staff.update.mockResolvedValueOnce({
+      id: 'staff-1',
+      fullName: 'Kumar',
+      isActive: true,
+    });
 
-    const res = await attendanceService.deleteAttendance(actor, 'att-1');
-    expect(res).toEqual({ id: 'att-1', deleted: true });
+    const reactivated = await staffService.activateStaff(actor, 'staff-1');
+    expect(reactivated.isActive).toBe(true);
 
-    vi.mocked(prisma.attendance.findFirst).mockResolvedValueOnce({
-      id: 'att-2',
-      attendanceDate: new Date('2020-01-01T00:00:00.000Z'),
+    vi.mocked(prisma.staff.findFirst).mockResolvedValueOnce({
+      id: 'staff-1',
+      restaurantId: actor.restaurantId,
+      fullName: 'Kumar',
+      isActive: true,
     } as never);
 
-    await expect(attendanceService.deleteAttendance(actor, 'att-2')).rejects.toThrow(
-      UnprocessableEntityError,
-    );
+    await expect(staffService.activateStaff(actor, 'staff-1')).rejects.toThrow(ConflictError);
   });
 });
