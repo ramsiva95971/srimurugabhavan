@@ -31,7 +31,7 @@ const MASTER_FOOD_ITEMS: SeedFoodItemDef[] = [
   { tamilName: 'பூரி', englishName: 'Poori', unitType: UnitType.PIECES },
   { tamilName: 'இட்லி', englishName: 'Idli', unitType: UnitType.PIECES },
   { tamilName: 'தேங்காய் சட்னி', englishName: 'Coconut Chutney', unitType: UnitType.LITRES },
-  { tamilName: 'சாப்பாடு', englishName: 'Meals / Rice', unitType: UnitType.PLATES },
+  { tamilName: 'சாப்பாடு', englishName: 'Meals / Rice', unitType: UnitType.KILOGRAMS },
   { tamilName: 'ரசம்', englishName: 'Rasam', unitType: UnitType.LITRES },
   { tamilName: 'புளி குழம்பு', englishName: 'Puli Kuzhambu', unitType: UnitType.LITRES },
   { tamilName: 'கூட்டு', englishName: 'Kootu', unitType: UnitType.KILOGRAMS },
