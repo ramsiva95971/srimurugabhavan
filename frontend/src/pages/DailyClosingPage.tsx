@@ -20,6 +20,8 @@ interface DailyCalcRecord {
   date: string;
   previousBalance: number;
   expenses: number;
+  cashAmount?: number;
+  gpayAmount?: number;
   todayTotal: number;
   todayRevenue: number;
   netChange: number;
@@ -55,7 +57,8 @@ export function DailyClosingPage() {
 
   const [calcHistory, setCalcHistory] = useState<Record<string, DailyCalcRecord>>(() => loadCalcMap());
   const [prevBalanceInput, setPrevBalanceInput] = useState('');
-  const [todayTotalInput, setTodayTotalInput] = useState('');
+  const [cashInput, setCashInput] = useState('');
+  const [gpayInput, setGpayInput] = useState('');
 
   /** Closing/reopening changes entries, stock and reports shown on other pages too. */
   const invalidateAfterSessionChange = () => {
@@ -135,19 +138,27 @@ export function DailyClosingPage() {
     const saved = calcHistory[date];
     if (saved) {
       setPrevBalanceInput(String(saved.previousBalance));
-      setTodayTotalInput(String(saved.todayTotal));
+      if (saved.cashAmount !== undefined || saved.gpayAmount !== undefined) {
+        setCashInput(saved.cashAmount ? String(saved.cashAmount) : '');
+        setGpayInput(saved.gpayAmount ? String(saved.gpayAmount) : '');
+      } else {
+        setCashInput(saved.todayTotal ? String(saved.todayTotal) : '');
+        setGpayInput('');
+      }
       return;
     }
     const yesterdaySaved = calcHistory[prevIsoDate(date)];
     setPrevBalanceInput(yesterdaySaved ? String(yesterdaySaved.todayTotal) : '');
-    setTodayTotalInput('');
+    setCashInput('');
+    setGpayInput('');
   }, [date, calcHistory]);
 
   const prevBalNum = Number(prevBalanceInput || 0);
-  const todayTotalNum = Number(todayTotalInput || 0);
-  const hasCalcInputs = prevBalanceInput.trim() !== '' && todayTotalInput.trim() !== '';
-  const todayRevenue = hasCalcInputs ? todayTotalNum - prevBalNum + expensesAmount : 0;
-  const netChange = hasCalcInputs ? todayTotalNum - prevBalNum : 0;
+  const cashNum = Number(cashInput || 0);
+  const gpayNum = Number(gpayInput || 0);
+  const todaySales = cashNum + gpayNum;
+  const hasCalcInputs = cashInput.trim() !== '' || gpayInput.trim() !== '';
+  const todayProfit = todaySales - expensesAmount;
 
   const recentCalcs = useMemo(
     () =>
@@ -164,9 +175,11 @@ export function DailyClosingPage() {
       date,
       previousBalance: prevBalNum,
       expenses: expensesAmount,
-      todayTotal: todayTotalNum,
-      todayRevenue,
-      netChange,
+      cashAmount: cashNum,
+      gpayAmount: gpayNum,
+      todayTotal: todaySales,
+      todayRevenue: todaySales,
+      netChange: todayProfit,
       savedAt: new Date().toISOString(),
     };
     const next = { ...calcHistory, [date]: record };
@@ -233,10 +246,10 @@ export function DailyClosingPage() {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-ember-text sm:text-base">
-                Daily Revenue Calculation (தினசரி வருவாய் கணக்கு)
+                Daily Revenue Calculation (தினசரி விற்பனை &amp; லாப கணக்கு)
               </h2>
               <p className="text-[11px] text-ember-muted">
-                Previous balance + today&apos;s revenue − expenses = today total
+                Cash + GPay = Today Hotel Total · Total Sales − Expenses = Today Profit
               </p>
             </div>
           </div>
@@ -245,7 +258,7 @@ export function DailyClosingPage() {
           )}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="calc-prev-balance" className="block text-xs font-semibold text-ember-text">
               Previous Balance (நேற்றைய இருப்பு) (₹)
@@ -259,7 +272,6 @@ export function DailyClosingPage() {
               value={prevBalanceInput}
               onChange={(e) => setPrevBalanceInput(e.target.value)}
               className="input-field mt-1 w-full"
-              required
             />
           </div>
           <div>
@@ -273,44 +285,83 @@ export function DailyClosingPage() {
               </Link>
             </div>
           </div>
-          <div>
-            <label htmlFor="calc-today-total" className="block text-xs font-semibold text-ember-text">
-              Today Hotel Total (இன்றைய மொத்தம்) (₹)
-            </label>
-            <input
-              id="calc-today-total"
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="e.g. 58000"
-              value={todayTotalInput}
-              onChange={(e) => setTodayTotalInput(e.target.value)}
-              className="input-field mt-1 w-full"
-              required
-            />
+        </div>
+
+        <div className="rounded-xl border border-ember-border/80 bg-[#FAF7F2]/60 p-3 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-ember-text">
+              Today Hotel Total (இன்றைய மொத்தம்)
+            </span>
+            <span className="num-cell text-xs font-bold text-ember-primary">
+              {hasCalcInputs ? formatCurrency(todaySales) : '₹0.00'}
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="calc-cash" className="block text-xs font-semibold text-ember-text">
+                Cash (ரொக்கம்) (₹)
+              </label>
+              <input
+                id="calc-cash"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="e.g. 35000"
+                value={cashInput}
+                onChange={(e) => setCashInput(e.target.value)}
+                className="input-field mt-1 w-full bg-white"
+              />
+            </div>
+            <div>
+              <label htmlFor="calc-gpay" className="block text-xs font-semibold text-ember-text">
+                GPay / UPI (ஜிபே) (₹)
+              </label>
+              <input
+                id="calc-gpay"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="e.g. 23000"
+                value={gpayInput}
+                onChange={(e) => setGpayInput(e.target.value)}
+                className="input-field mt-1 w-full bg-white"
+              />
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 divide-x divide-ember-border/60 overflow-hidden rounded-xl border border-ember-border/80 bg-[#FAF7F2] text-center">
+        <div className="grid grid-cols-3 divide-x divide-ember-border/60 overflow-hidden rounded-xl border border-ember-border/80 bg-[#FAF7F2] text-center">
           <div className="p-2.5">
-            <p className="text-[11px] font-medium text-ember-muted">Today&apos;s Revenue (இன்றைய வருவாய்)</p>
-            <p className="num-cell mt-0.5 text-base font-bold text-ember-primary sm:text-lg">
-              {hasCalcInputs ? formatCurrency(todayRevenue) : '—'}
+            <p className="text-[11px] font-medium text-ember-muted">
+              Total Sales (மொத்த விற்பனை)
+            </p>
+            <p className="num-cell mt-0.5 text-sm font-bold text-ember-primary sm:text-base">
+              {hasCalcInputs ? formatCurrency(todaySales) : '—'}
             </p>
           </div>
           <div className="p-2.5">
-            <p className="text-[11px] font-medium text-ember-muted">Net Change (மாற்றம்)</p>
+            <p className="text-[11px] font-medium text-ember-muted">
+              Expenses (செலவு)
+            </p>
+            <p className="num-cell mt-0.5 text-sm font-bold text-ember-error sm:text-base">
+              − {formatCurrency(expensesAmount)}
+            </p>
+          </div>
+          <div className="p-2.5">
+            <p className="text-[11px] font-medium text-ember-muted">
+              Today Profit (இன்றைய லாபம்)
+            </p>
             <p
-              className={`num-cell mt-0.5 text-base font-bold sm:text-lg ${
+              className={`num-cell mt-0.5 text-sm font-bold sm:text-base ${
                 !hasCalcInputs
                   ? 'text-ember-muted'
-                  : netChange >= 0
+                  : todayProfit >= 0
                     ? 'text-[#3F7658]'
                     : 'text-ember-error'
               }`}
             >
               {hasCalcInputs
-                ? `${netChange >= 0 ? '+' : '−'}${formatCurrency(Math.abs(netChange))}`
+                ? `${todayProfit < 0 ? '−' : ''}${formatCurrency(Math.abs(todayProfit))}`
                 : '—'}
             </p>
           </div>
@@ -337,10 +388,14 @@ export function DailyClosingPage() {
                 >
                   <span className="font-semibold text-ember-text">{rec.date}</span>
                   <span className="text-ember-muted">
-                    Prev: {formatCurrency(rec.previousBalance)} · Exp: {formatCurrency(rec.expenses)}
+                    Sales: {formatCurrency(rec.todayTotal)} · Exp: {formatCurrency(rec.expenses)}
                   </span>
-                  <span className="num-cell font-bold text-ember-primary">
-                    Rev: {formatCurrency(rec.todayRevenue)}
+                  <span
+                    className={`num-cell font-bold ${
+                      rec.todayTotal - rec.expenses >= 0 ? 'text-[#3F7658]' : 'text-ember-error'
+                    }`}
+                  >
+                    Profit: {formatCurrency(rec.todayTotal - rec.expenses)}
                   </span>
                 </button>
               ))}
