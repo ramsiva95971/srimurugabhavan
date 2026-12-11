@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import bcrypt from 'bcrypt';
-import { MealCode, PrismaClient } from '@prisma/client';
+import { MealCode, PrismaClient, UnitType } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -18,30 +18,31 @@ const MEAL_TYPES: Array<{
 interface SeedFoodItemDef {
   tamilName: string;
   englishName: string;
+  unitType: UnitType;
 }
 
 const MASTER_FOOD_ITEMS: SeedFoodItemDef[] = [
-  { tamilName: 'சாம்பார்', englishName: 'Sambar' },
-  { tamilName: 'கார சட்னி', englishName: 'Kara Chutney' },
-  { tamilName: 'புதினா சட்னி', englishName: 'Mint Chutney' },
-  { tamilName: 'பொங்கல்', englishName: 'Pongal' },
-  { tamilName: 'பூரி மசால்', englishName: 'Poori Masala' },
-  { tamilName: 'கேசரி', englishName: 'Kesari' },
-  { tamilName: 'பூரி', englishName: 'Poori' },
-  { tamilName: 'இட்லி', englishName: 'Idli' },
-  { tamilName: 'தேங்காய் சட்னி', englishName: 'Coconut Chutney' },
-  { tamilName: 'சாப்பாடு', englishName: 'Meals / Rice' },
-  { tamilName: 'ரசம்', englishName: 'Rasam' },
-  { tamilName: 'புளி குழம்பு', englishName: 'Puli Kuzhambu' },
-  { tamilName: 'கூட்டு', englishName: 'Kootu' },
-  { tamilName: 'பொரியல்', englishName: 'Poriyal' },
-  { tamilName: 'பச்சடி', englishName: 'Pachadi' },
-  { tamilName: 'அப்பளம்', englishName: 'Appalam' },
-  { tamilName: 'பாயசம்', englishName: 'Payasam' },
-  { tamilName: 'சப்பாத்தி', englishName: 'Chapathi' },
-  { tamilName: 'பரோட்டா', englishName: 'Parotta' },
-  { tamilName: 'குருமா', englishName: 'Kurma' },
-  { tamilName: 'சன்னா குருமா', englishName: 'Channa Kurma' },
+  { tamilName: 'சாம்பார்', englishName: 'Sambar', unitType: UnitType.LITRES },
+  { tamilName: 'கார சட்னி', englishName: 'Kara Chutney', unitType: UnitType.LITRES },
+  { tamilName: 'புதினா சட்னி', englishName: 'Mint Chutney', unitType: UnitType.LITRES },
+  { tamilName: 'பொங்கல்', englishName: 'Pongal', unitType: UnitType.KILOGRAMS },
+  { tamilName: 'பூரி மசால்', englishName: 'Poori Masala', unitType: UnitType.LITRES },
+  { tamilName: 'கேசரி', englishName: 'Kesari', unitType: UnitType.KILOGRAMS },
+  { tamilName: 'பூரி', englishName: 'Poori', unitType: UnitType.PIECES },
+  { tamilName: 'இட்லி', englishName: 'Idli', unitType: UnitType.PIECES },
+  { tamilName: 'தேங்காய் சட்னி', englishName: 'Coconut Chutney', unitType: UnitType.LITRES },
+  { tamilName: 'சாப்பாடு', englishName: 'Meals / Rice', unitType: UnitType.PLATES },
+  { tamilName: 'ரசம்', englishName: 'Rasam', unitType: UnitType.LITRES },
+  { tamilName: 'புளி குழம்பு', englishName: 'Puli Kuzhambu', unitType: UnitType.LITRES },
+  { tamilName: 'கூட்டு', englishName: 'Kootu', unitType: UnitType.KILOGRAMS },
+  { tamilName: 'பொரியல்', englishName: 'Poriyal', unitType: UnitType.KILOGRAMS },
+  { tamilName: 'பச்சடி', englishName: 'Pachadi', unitType: UnitType.KILOGRAMS },
+  { tamilName: 'அப்பளம்', englishName: 'Appalam', unitType: UnitType.PIECES },
+  { tamilName: 'பாயசம்', englishName: 'Payasam', unitType: UnitType.LITRES },
+  { tamilName: 'சப்பாத்தி', englishName: 'Chapathi', unitType: UnitType.PIECES },
+  { tamilName: 'பரோட்டா', englishName: 'Parotta', unitType: UnitType.PIECES },
+  { tamilName: 'குருமா', englishName: 'Kurma', unitType: UnitType.LITRES },
+  { tamilName: 'சன்னா குருமா', englishName: 'Channa Kurma', unitType: UnitType.LITRES },
 ];
 
 const MEAL_ASSIGNMENTS: Record<MealCode, string[]> = {
@@ -127,28 +128,35 @@ async function main() {
     mealTypeMap.set(mt.code, saved.id);
   }
 
-  // 4. Seed Master FoodItems (units intentionally left null until owner configures them)
+  // 4. Seed Master FoodItems with sensible default units
   const foodItemMap = new Map<string, string>();
   for (const item of MASTER_FOOD_ITEMS) {
-    const saved = await prisma.foodItem.upsert({
+    const existing = await prisma.foodItem.findUnique({
       where: {
         restaurantId_tamilName: {
           restaurantId: restaurant.id,
           tamilName: item.tamilName,
         },
       },
-      update: {
-        englishName: item.englishName,
-      },
-      create: {
-        restaurantId: restaurant.id,
-        tamilName: item.tamilName,
-        englishName: item.englishName,
-        unitType: null,
-        customUnitName: null,
-        isActive: true,
-      },
     });
+    const saved = existing
+      ? await prisma.foodItem.update({
+          where: { id: existing.id },
+          data: {
+            englishName: item.englishName,
+            ...(existing.unitType === null ? { unitType: item.unitType } : {}),
+          },
+        })
+      : await prisma.foodItem.create({
+          data: {
+            restaurantId: restaurant.id,
+            tamilName: item.tamilName,
+            englishName: item.englishName,
+            unitType: item.unitType,
+            customUnitName: null,
+            isActive: true,
+          },
+        });
     foodItemMap.set(item.tamilName, saved.id);
   }
 
