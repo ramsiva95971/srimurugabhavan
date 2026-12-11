@@ -263,7 +263,7 @@ export function PayrollPage() {
           <div className="flex flex-wrap items-center gap-3">
             <label className="text-xs font-medium text-ember-muted">Year</label>
             <input
-              type="number"
+              type="number" inputMode="numeric"
               value={salaryYear}
               onChange={(e) => setSalaryYear(Number(e.target.value))}
               className="input-field w-24"
@@ -548,7 +548,7 @@ export function PayrollPage() {
           </select>
           <div className="grid gap-3 sm:grid-cols-3">
             <input
-              type="number"
+              type="number" inputMode="decimal"
               step="0.01"
               placeholder="Amount (₹)"
               value={advAmount}
@@ -629,7 +629,7 @@ export function PayrollPage() {
             Outstanding: <strong>{formatCurrency(paySalary?.outstandingBalance)}</strong>
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
-            <input type="number" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" required />
+            <input type="number" inputMode="decimal" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" required />
             <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" required />
             <select value={payMethod} onChange={(e) => setPayMethod(e.target.value as PaymentMethod)} className="rounded-lg border px-3 py-2 text-sm">
               {PAYMENT_METHODS.map((pm) => (
@@ -669,7 +669,7 @@ export function PayrollPage() {
                 ))}
               </select>
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 step="0.01"
                 placeholder="Deduct Amount (₹)"
                 value={allocAmount}
@@ -701,7 +701,7 @@ export function PayrollPage() {
             <div>
               <label className="mb-1 block text-xs font-semibold text-ember-muted">Amount (₹)</label>
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 step="0.01"
                 min="0.01"
                 placeholder="Deduction amount"

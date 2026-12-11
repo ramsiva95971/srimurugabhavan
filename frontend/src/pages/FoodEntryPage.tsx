@@ -429,7 +429,7 @@ export function FoodEntryPage() {
                       {(['cooked', 'remaining'] as QtyField[]).map((field) => (
                         <td key={field} className="px-4 py-3">
                           <input
-                            type="number"
+                            type="number" inputMode="decimal"
                             step="0.001"
                             min="0"
                             aria-label={`${name} ${FIELD_LABELS[field]}`}

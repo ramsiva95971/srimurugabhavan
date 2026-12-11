@@ -933,7 +933,7 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
                     <p className="text-xs font-semibold text-ember-text">Issue Advance</p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         step="0.01"
                         min="1"
                         placeholder="Amount (₹)"
@@ -995,7 +995,7 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
                     </p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         step="0.01"
                         min="0.01"
                         max={payroll.monthEndBalance}

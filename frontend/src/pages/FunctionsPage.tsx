@@ -920,7 +920,7 @@ export function FunctionsPage() {
               </label>
               <input
                 id="fn-guest-count"
-                type="number"
+                type="number" inputMode="numeric"
                 min="1"
                 value={guestCount}
                 onChange={(e) => {
@@ -1218,7 +1218,7 @@ export function FunctionsPage() {
             </label>
             <input
               id="fn-agreed-total"
-              type="number"
+              type="number" inputMode="decimal"
               step="0.01"
               min="0"
               placeholder={itemsEstimatedTotal > 0 ? String(itemsEstimatedTotal) : '0.00'}
@@ -1248,7 +1248,7 @@ export function FunctionsPage() {
               </label>
               <input
                 id="fn-advance-amount"
-                type="number"
+                type="number" inputMode="decimal"
                 step="0.01"
                 min="0"
                 placeholder="0.00"
@@ -1496,7 +1496,7 @@ export function FunctionsPage() {
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <input
-              type="number"
+              type="number" inputMode="decimal"
               step="0.01"
               value={payAmount}
               onChange={(e) => setPayAmount(e.target.value)}
@@ -1661,7 +1661,7 @@ export function FunctionsPage() {
               </label>
               <input
                 id="edit-fn-guest-count"
-                type="number"
+                type="number" inputMode="numeric"
                 min="1"
                 value={editGuestCount}
                 onChange={(e) => {
@@ -1859,7 +1859,7 @@ export function FunctionsPage() {
               </label>
               <input
                 id="edit-fn-agreed-total"
-                type="number"
+                type="number" inputMode="decimal"
                 step="0.01"
                 min="0"
                 value={editAgreedTotal}
@@ -1883,7 +1883,7 @@ export function FunctionsPage() {
                 </label>
                 <input
                   id="edit-fn-extra-advance"
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.01"
                   min="0"
                   placeholder="0.00"

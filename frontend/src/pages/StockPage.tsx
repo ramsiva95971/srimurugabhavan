@@ -420,8 +420,8 @@ export function StockPage() {
             {ingUnit === 'CUSTOM' && (
               <input type="text" placeholder="Custom Unit (e.g., Packet)" value={ingCustomUnit} onChange={(e) => setIngCustomUnit(e.target.value)} className="input-field" required />
             )}
-            <input type="number" step="0.001" placeholder="Reorder Level" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} className="input-field" />
-            <input type="number" step="0.01" placeholder="Last Unit Cost (₹)" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} className="input-field" />
+            <input type="number" inputMode="decimal" step="0.001" placeholder="Reorder Level" value={reorderLevel} onChange={(e) => setReorderLevel(e.target.value)} className="input-field" />
+            <input type="number" inputMode="decimal" step="0.01" placeholder="Last Unit Cost (₹)" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} className="input-field" />
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setAddOpen(false)} className="btn-secondary">Cancel</button>
@@ -443,7 +443,7 @@ export function StockPage() {
           className="space-y-4"
         >
           <div className="grid gap-3 sm:grid-cols-3">
-            <input type="number" step="0.001" min="0.001" placeholder="Quantity *" value={moveQty} onChange={(e) => setMoveQty(e.target.value)} className="input-field" required />
+            <input type="number" inputMode="decimal" step="0.001" min="0.001" placeholder="Quantity *" value={moveQty} onChange={(e) => setMoveQty(e.target.value)} className="input-field" required />
             <select value={moveUnit} onChange={(e) => setMoveUnit(e.target.value as UnitType)} className="input-field">
               {UNITS.map((u) => (
                 <option key={u} value={u}>{u}</option>

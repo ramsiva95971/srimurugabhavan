@@ -713,7 +713,7 @@ export function PurchasesPage({ embedded = false }: { embedded?: boolean }) {
                         Price (₹) *
                       </label>
                       <input
-                        type="number"
+                        type="number" inputMode="decimal"
                         step="0.01"
                         min="0"
                         value={row.unitPrice}
@@ -741,7 +741,7 @@ export function PurchasesPage({ embedded = false }: { embedded?: boolean }) {
                 Initial Payment (Leave blank for full Credit)
               </label>
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 step="0.01"
                 min="0"
                 placeholder="0.00"
@@ -839,7 +839,7 @@ export function PurchasesPage({ embedded = false }: { embedded?: boolean }) {
             Outstanding Balance: <strong>{formatCurrency(payBill?.outstandingBalance)}</strong>
           </p>
           <div className="grid gap-3 sm:grid-cols-3">
-            <input type="number" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className="input-field" required />
+            <input type="number" inputMode="decimal" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className="input-field" required />
             <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} className="input-field" required />
             <select value={payMethod} onChange={(e) => setPayMethod(e.target.value as PaymentMethod)} className="input-field">
               {PAYMENT_METHODS.map((pm) => (
@@ -901,7 +901,7 @@ export function PurchasesPage({ embedded = false }: { embedded?: boolean }) {
                     Return Quantity * (Max: {formatQty(maxReturnQty)})
                   </label>
                   <input
-                    type="number"
+                    type="number" inputMode="decimal"
                     step="0.001"
                     min="0.001"
                     value={returnQty}
@@ -933,7 +933,7 @@ export function PurchasesPage({ embedded = false }: { embedded?: boolean }) {
                   Return Amount (₹) * (Max: {formatCurrency(activeReturnBill?.outstandingBalance)})
                 </label>
                 <input
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.01"
                   min="0.01"
                   value={returnAmount}
