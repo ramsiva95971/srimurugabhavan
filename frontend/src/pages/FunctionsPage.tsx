@@ -119,7 +119,7 @@ function emptyOrderItem(meal: FunctionMealSession = 'LUNCH', defaultQty = '100')
     meal,
     itemName: '',
     quantity: defaultQty,
-    unitLabel: 'PLATES',
+    unitLabel: 'NOS',
     unitPrice: '',
   };
 }
@@ -1147,19 +1147,23 @@ export function FunctionsPage() {
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-3 items-center gap-1.5 sm:grid-cols-[1fr_92px_1fr_auto]">
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="0.001"
                         min="0.001"
                         placeholder="Qty *"
                         value={row.quantity}
+                        onKeyDown={(e) => {
+                          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+                        }}
                         onChange={(e) =>
                           setDraftItems((prev) =>
                             prev.map((r) => (r.key === row.key ? { ...r, quantity: e.target.value } : r)),
                           )
                         }
-                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-2.5 text-xs text-ember-text"
+                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-2 text-xs text-ember-text"
                         required
                       />
                       <select
@@ -1170,7 +1174,7 @@ export function FunctionsPage() {
                             prev.map((r) => (r.key === row.key ? { ...r, unitLabel: e.target.value } : r)),
                           )
                         }
-                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-2 text-xs text-ember-text"
+                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-1.5 text-xs text-ember-text"
                       >
                         {FUNCTION_UNIT_OPTIONS.map((u) => (
                           <option key={u} value={u}>
@@ -1178,6 +1182,28 @@ export function FunctionsPage() {
                           </option>
                         ))}
                       </select>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        placeholder="Price ₹"
+                        value={row.unitPrice}
+                        onKeyDown={(e) => {
+                          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+                        }}
+                        onChange={(e) =>
+                          setDraftItems((prev) =>
+                            prev.map((r) => (r.key === row.key ? { ...r, unitPrice: e.target.value } : r)),
+                          )
+                        }
+                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-2 text-xs text-ember-text"
+                      />
+                      <span className="num-cell col-span-3 text-right text-xs font-bold text-ember-primary sm:col-span-1 sm:min-w-[74px]">
+                        {(Number(row.quantity) || 0) > 0 && (Number(row.unitPrice) || 0) > 0
+                          ? `= ${formatCurrency((Number(row.quantity) || 0) * (Number(row.unitPrice) || 0))}`
+                          : '—'}
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -1743,19 +1769,23 @@ export function FunctionsPage() {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-3 items-center gap-1.5 sm:grid-cols-[1fr_92px_1fr_auto]">
                       <input
                         type="number"
+                        inputMode="decimal"
                         step="0.001"
                         min="0.001"
                         placeholder="Qty *"
                         value={row.quantity}
+                        onKeyDown={(e) => {
+                          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+                        }}
                         onChange={(e) =>
                           setEditNewItems((prev) =>
                             prev.map((r) => (r.key === row.key ? { ...r, quantity: e.target.value } : r)),
                           )
                         }
-                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-2.5 text-xs text-ember-text"
+                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-2 text-xs text-ember-text"
                         required
                       />
                       <select
@@ -1766,7 +1796,7 @@ export function FunctionsPage() {
                             prev.map((r) => (r.key === row.key ? { ...r, unitLabel: e.target.value } : r)),
                           )
                         }
-                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-2 text-xs text-ember-text"
+                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-1.5 text-xs text-ember-text"
                       >
                         {FUNCTION_UNIT_OPTIONS.map((u) => (
                           <option key={u} value={u}>
@@ -1774,6 +1804,28 @@ export function FunctionsPage() {
                           </option>
                         ))}
                       </select>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        placeholder="Price ₹"
+                        value={row.unitPrice}
+                        onKeyDown={(e) => {
+                          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+                        }}
+                        onChange={(e) =>
+                          setEditNewItems((prev) =>
+                            prev.map((r) => (r.key === row.key ? { ...r, unitPrice: e.target.value } : r)),
+                          )
+                        }
+                        className="h-8 w-full rounded-lg border border-ember-border bg-white px-2 text-xs text-ember-text"
+                      />
+                      <span className="num-cell col-span-3 text-right text-xs font-bold text-ember-primary sm:col-span-1 sm:min-w-[74px]">
+                        {(Number(row.quantity) || 0) > 0 && (Number(row.unitPrice) || 0) > 0
+                          ? `= ${formatCurrency((Number(row.quantity) || 0) * (Number(row.unitPrice) || 0))}`
+                          : '—'}
+                      </span>
                     </div>
                   </div>
                 ))}

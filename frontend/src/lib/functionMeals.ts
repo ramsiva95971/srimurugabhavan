@@ -17,10 +17,10 @@ export const FUNCTION_PRESET_ITEMS: Record<
   Array<{ name: string; unit: (typeof FUNCTION_UNIT_OPTIONS)[number] }>
 > = {
   TIFFIN: [
-    { name: 'Idli', unit: 'PLATES' },
-    { name: 'Dosa', unit: 'PLATES' },
+    { name: 'Idli', unit: 'NOS' },
+    { name: 'Dosa', unit: 'NOS' },
     { name: 'Pongal', unit: 'PLATES' },
-    { name: 'Poori', unit: 'PLATES' },
+    { name: 'Poori', unit: 'NOS' },
     { name: 'Vada', unit: 'NOS' },
     { name: 'Sambar', unit: 'LITRES' },
     { name: 'Coconut Chutney', unit: 'LITRES' },
@@ -43,8 +43,8 @@ export const FUNCTION_PRESET_ITEMS: Record<
   DINNER: [
     { name: 'Chapati', unit: 'NOS' },
     { name: 'Parotta', unit: 'NOS' },
-    { name: 'Idiyappam', unit: 'PLATES' },
-    { name: 'Dosa', unit: 'PLATES' },
+    { name: 'Idiyappam', unit: 'NOS' },
+    { name: 'Dosa', unit: 'NOS' },
     { name: 'Veg Kurma', unit: 'LITRES' },
     { name: 'Salna', unit: 'LITRES' },
     { name: 'Fried Rice', unit: 'PLATES' },

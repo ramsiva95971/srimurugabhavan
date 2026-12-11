@@ -186,9 +186,17 @@ async function main() {
     { name: 'Groceries & Vegetables', description: 'Daily kitchen groceries and vegetables' },
     { name: 'Gas & Fuel', description: 'Cooking gas cylinders and fuel' },
     { name: 'Electricity & Water', description: 'Utility bills' },
+    { name: 'Electricity', description: 'Electricity bill and power charges' },
+    { name: 'Water', description: 'Water supply and tanker charges' },
     { name: 'Maintenance & Repairs', description: 'Kitchen and dining maintenance' },
+    { name: 'Repair & Maintenance', description: 'Equipment repair and maintenance' },
+    { name: 'Cleaning', description: 'Cleaning supplies and housekeeping' },
     { name: 'Packaging & Supplies', description: 'Parcel covers, leaves, and disposables' },
+    { name: 'Packing Materials', description: 'Parcel boxes, covers, and packing items' },
+    { name: 'Overtime Salary', description: 'Staff overtime wages' },
+    { name: 'Advertisement', description: 'Promotions, banners, and marketing' },
     { name: 'Miscellaneous', description: 'Other daily operational expenses' },
+    { name: 'Others', description: 'Other miscellaneous expenses' },
   ];
 
   for (const cat of defaultExpenseCategories) {

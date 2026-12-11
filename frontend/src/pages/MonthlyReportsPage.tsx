@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarHeart, ChevronLeft, ChevronRight, Download, FileText, Printer, Receipt, Users, UtensilsCrossed } from 'lucide-react';
+import { CalendarHeart, ChevronLeft, ChevronRight, Download, FileText, Printer, Receipt, TrendingUp, Users, UtensilsCrossed } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { exportToExcelCsv, printToPdf } from '../lib/export';
 import {
@@ -20,7 +20,23 @@ import type {
 import { EmptyState, LoadingState, PageHeader, StatusBadge } from '../components/UiPrimitives';
 
 type ReportPeriod = 'daily' | 'weekly' | 'monthly';
-type ReportSection = 'food' | 'expenses' | 'attendance' | 'functions';
+type ReportSection = 'food' | 'expenses' | 'attendance' | 'functions' | 'profit';
+
+interface DailyCalcStored {
+  date: string;
+  cashAmount?: number;
+  gpayAmount?: number;
+  todayTotal: number;
+}
+
+function loadDailyCalcs(): Record<string, DailyCalcStored> {
+  try {
+    const raw = localStorage.getItem('sm_daily_revenue_calc_v1');
+    return raw ? (JSON.parse(raw) as Record<string, DailyCalcStored>) : {};
+  } catch {
+    return {};
+  }
+}
 
 function shiftReportDate(iso: string, deltaDays: number): string {
   const d = new Date(`${iso}T00:00:00`);
@@ -92,6 +108,7 @@ const SECTIONS: Array<{
   { id: 'expenses', label: 'Expenses · செலவு', icon: Receipt },
   { id: 'attendance', label: 'Attendance · வருகை', icon: Users },
   { id: 'functions', label: 'Functions · விசேஷம்', icon: CalendarHeart },
+  { id: 'profit', label: 'Profit · லாபம்', icon: TrendingUp },
 ];
 
 export function MonthlyReportsPage() {
@@ -120,7 +137,7 @@ export function MonthlyReportsPage() {
 
   const expensesListQuery = useQuery({
     queryKey: ['reports-expenses-list', fromDate, toDate],
-    enabled: section === 'expenses',
+    enabled: section === 'expenses' || section === 'profit',
     queryFn: () =>
       apiRequest<ExpenseRecord[]>(`/expenses?fromDate=${fromDate}&toDate=${toDate}&limit=100`),
   });
@@ -203,6 +220,58 @@ export function MonthlyReportsPage() {
   const totalAttPresent = attSummary.reduce((s, r) => s + r.present, 0);
   const totalAttAbsent = attSummary.reduce((s, r) => s + r.absent, 0);
 
+  // Profit Tracker aggregation (Sales from Daily Closing + Function Collected vs Expenses)
+  const dailyCalcsMap = loadDailyCalcs();
+  const expenseByDateMap = new Map<string, number>();
+  for (const exp of expensesListQuery.data?.data ?? []) {
+    const d = exp.expenseDate.slice(0, 10);
+    expenseByDateMap.set(d, (expenseByDateMap.get(d) ?? 0) + Number(exp.amount));
+  }
+  const profitDatesSet = new Set<string>();
+  for (const d of Object.keys(dailyCalcsMap)) {
+    if (d >= fromDate && d <= toDate) profitDatesSet.add(d);
+  }
+  for (const d of expenseByDateMap.keys()) {
+    if (d >= fromDate && d <= toDate) profitDatesSet.add(d);
+  }
+  const profitRows = Array.from(profitDatesSet)
+    .sort((a, b) => b.localeCompare(a))
+    .map((d) => {
+      const c = dailyCalcsMap[d];
+      const sales = c ? Number(c.todayTotal || 0) : 0;
+      const cash = c ? Number(c.cashAmount ?? c.todayTotal ?? 0) : 0;
+      const gpay = c ? Number(c.gpayAmount ?? 0) : 0;
+      const exp = expenseByDateMap.get(d) ?? 0;
+      return {
+        date: d,
+        cash,
+        gpay,
+        sales,
+        expenses: exp,
+        profit: sales - exp,
+      };
+    });
+
+  const profitSalesTotal = profitRows.reduce((s, r) => s + r.sales, 0);
+  const profitExpensesTotal = Number(expenseReportQuery.data?.data.grandTotal ?? 0);
+  const profitNetBalance = profitSalesTotal - profitExpensesTotal;
+
+  const handleExportProfit = () => {
+    const rows = profitRows.map((r) => [
+      r.date,
+      r.cash.toFixed(2),
+      r.gpay.toFixed(2),
+      r.sales.toFixed(2),
+      r.expenses.toFixed(2),
+      r.profit.toFixed(2),
+    ]);
+    exportToExcelCsv(
+      `profit-${fromDate}-to-${toDate}.csv`,
+      ['Date', 'Cash', 'GPay', 'Total Sales', 'Expenses', 'Net Profit'],
+      rows,
+    );
+  };
+
   return (
     <div className="mx-auto max-w-4xl space-y-4 sm:space-y-5">
       <PageHeader
@@ -212,6 +281,12 @@ export function MonthlyReportsPage() {
           <>
             {section === 'expenses' && (
               <button type="button" onClick={handleExportExpenses} className="btn-secondary">
+                <Download className="h-4 w-4 text-ember-secondary" />
+                <span>Export</span>
+              </button>
+            )}
+            {section === 'profit' && (
+              <button type="button" onClick={handleExportProfit} className="btn-secondary">
                 <Download className="h-4 w-4 text-ember-secondary" />
                 <span>Export</span>
               </button>
@@ -284,7 +359,7 @@ export function MonthlyReportsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 border-t border-ember-border/60 pt-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-1.5 border-t border-ember-border/60 pt-3 sm:grid-cols-5">
           {SECTIONS.map((s) => {
             const Icon = s.icon;
             return (
@@ -668,6 +743,101 @@ export function MonthlyReportsPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* F. Profit & Month-End Balance Tracker */}
+      {section === 'profit' && (
+        <div className="space-y-4">
+          <div className="card-surface grid grid-cols-3 divide-x divide-ember-border/60 overflow-hidden rounded-2xl text-center">
+            <div className="bg-[#FAF7F2] p-3">
+              <p className="text-[11px] font-medium text-ember-muted">
+                Total Sales · மொத்த விற்பனை
+              </p>
+              <p className="num-cell mt-0.5 text-sm font-bold text-ember-primary sm:text-base">
+                {formatCurrency(profitSalesTotal)}
+              </p>
+            </div>
+            <div className="bg-ember-error/5 p-3">
+              <p className="text-[11px] font-medium text-ember-muted">
+                Total Expenses · மொத்த செலவு
+              </p>
+              <p className="num-cell mt-0.5 text-sm font-bold text-ember-error sm:text-base">
+                − {formatCurrency(profitExpensesTotal)}
+              </p>
+            </div>
+            <div className="bg-[#3F7658]/10 p-3">
+              <p className="text-[11px] font-medium text-ember-muted">
+                Net Profit / Balance · லாபம் / மீதி
+              </p>
+              <p
+                className={`num-cell mt-0.5 text-sm font-bold sm:text-base ${
+                  profitNetBalance >= 0 ? 'text-[#3F7658]' : 'text-ember-error'
+                }`}
+              >
+                {profitNetBalance < 0 ? '−' : ''}
+                {formatCurrency(Math.abs(profitNetBalance))}
+              </p>
+            </div>
+          </div>
+
+          {totalFuncCollected > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ember-border/80 bg-[#FAF7F2] px-3.5 py-2 text-xs text-ember-muted">
+              <span>Function Orders Collected in this period · விசேஷ வரவு:</span>
+              <span className="num-cell font-semibold text-[#3F7658]">
+                + {formatCurrency(totalFuncCollected)}
+              </span>
+            </div>
+          )}
+
+          {profitRows.length === 0 ? (
+            <EmptyState
+              title="No sales or expense records for this period"
+              description="Save daily Cash + GPay sales in Daily Closing or add expenses to see your profit breakdown."
+            />
+          ) : (
+            <div className="card-surface overflow-x-auto rounded-2xl">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="table-header">
+                  <tr>
+                    <th className="px-3 py-2.5">Date</th>
+                    <th className="px-3 py-2.5 text-right">Cash</th>
+                    <th className="px-3 py-2.5 text-right">GPay</th>
+                    <th className="px-3 py-2.5 text-right">Sales</th>
+                    <th className="px-3 py-2.5 text-right">Expenses</th>
+                    <th className="px-3 py-2.5 text-right">Profit · லாபம்</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ember-border/60">
+                  {profitRows.map((r) => (
+                    <tr key={r.date} className="table-row">
+                      <td className="px-3 py-2.5 font-medium">{formatDateDisplay(r.date)}</td>
+                      <td className="num-cell px-3 py-2.5 text-right text-ember-muted">
+                        {formatCurrency(r.cash)}
+                      </td>
+                      <td className="num-cell px-3 py-2.5 text-right text-ember-muted">
+                        {formatCurrency(r.gpay)}
+                      </td>
+                      <td className="num-cell px-3 py-2.5 text-right font-semibold text-ember-text">
+                        {formatCurrency(r.sales)}
+                      </td>
+                      <td className="num-cell px-3 py-2.5 text-right text-ember-error">
+                        − {formatCurrency(r.expenses)}
+                      </td>
+                      <td
+                        className={`num-cell px-3 py-2.5 text-right font-bold ${
+                          r.profit >= 0 ? 'text-[#3F7658]' : 'text-ember-error'
+                        }`}
+                      >
+                        {r.profit < 0 ? '−' : ''}
+                        {formatCurrency(Math.abs(r.profit))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

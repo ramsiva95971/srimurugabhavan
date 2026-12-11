@@ -65,7 +65,6 @@ export function ExpensesPage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [deletingExpense, setDeletingExpense] = useState<ExpenseRecord | null>(null);
-  const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   // Add expense form
   const [categoryId, setCategoryId] = useState('');
@@ -192,7 +191,6 @@ export function ExpensesPage() {
     setPaidTo('');
     setDescription('');
     setFieldErrors({});
-    setShowMoreDetails(false);
     setAddModalOpen(true);
   };
 
@@ -205,7 +203,6 @@ export function ExpensesPage() {
     setPaidTo(exp.paidTo ?? '');
     setDescription(exp.description);
     setFieldErrors({});
-    setShowMoreDetails(Boolean(exp.paidTo || exp.paymentMethod !== 'CASH'));
     setAddModalOpen(true);
   };
 
@@ -343,53 +340,43 @@ export function ExpensesPage() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowMoreDetails((v) => !v)}
-            className="text-xs font-semibold text-ember-primary hover:underline"
-          >
-            {showMoreDetails ? 'Hide More Details' : '+ More Details (Date, Payment Method, Paid To)'}
-          </button>
-
-          {showMoreDetails && (
-            <div className="grid gap-3 rounded-lg border border-ember-border/80 bg-ember-bg p-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-ember-muted">Date</label>
-                <input
-                  type="date"
-                  value={expenseDate}
-                  disabled={Boolean(editingExpense)}
-                  onChange={(e) => setExpenseDate(e.target.value)}
-                  className="input-field disabled:opacity-60"
-                  required
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-ember-muted">Method</label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="input-field"
-                >
-                  {PAYMENT_METHODS.map((pm) => (
-                    <option key={pm} value={pm}>
-                      {pm}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-ember-muted">Paid To</label>
-                <input
-                  type="text"
-                  placeholder="Optional"
-                  value={paidTo}
-                  onChange={(e) => setPaidTo(e.target.value)}
-                  className="input-field"
-                />
-              </div>
+          <div className="grid gap-3 rounded-lg border border-ember-border/80 bg-ember-bg p-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ember-muted">Date</label>
+              <input
+                type="date"
+                value={expenseDate}
+                disabled={Boolean(editingExpense)}
+                onChange={(e) => setExpenseDate(e.target.value)}
+                className="input-field disabled:opacity-60"
+                required
+              />
             </div>
-          )}
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ember-muted">Method</label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                className="input-field"
+              >
+                {PAYMENT_METHODS.map((pm) => (
+                  <option key={pm} value={pm}>
+                    {pm}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-ember-muted">Paid To</label>
+              <input
+                type="text"
+                placeholder="Optional"
+                value={paidTo}
+                onChange={(e) => setPaidTo(e.target.value)}
+                className="input-field"
+              />
+            </div>
+          </div>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button

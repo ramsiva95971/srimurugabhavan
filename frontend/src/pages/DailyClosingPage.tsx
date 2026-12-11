@@ -207,10 +207,6 @@ export function DailyClosingPage() {
         }
       />
 
-      <div className="rounded-xl border border-ember-border/80 bg-ember-cream/25 p-3.5 text-xs text-ember-text">
-        <strong>How Daily Closing works:</strong> Closing a meal session locks its food entries and automatically deducts recipe ingredients from stock.
-      </div>
-
       {sessionsQuery.isLoading && <LoadingState />}
       {sessionsQuery.isError && (
         <ErrorState
@@ -266,10 +262,14 @@ export function DailyClosingPage() {
             <input
               id="calc-prev-balance"
               type="number"
+              inputMode="decimal"
               step="0.01"
               min="0"
               placeholder="e.g. 40000"
               value={prevBalanceInput}
+              onKeyDown={(e) => {
+                if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+              }}
               onChange={(e) => setPrevBalanceInput(e.target.value)}
               className="input-field mt-1 w-full"
             />
@@ -304,10 +304,14 @@ export function DailyClosingPage() {
               <input
                 id="calc-cash"
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min="0"
                 placeholder="e.g. 35000"
                 value={cashInput}
+                onKeyDown={(e) => {
+                  if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+                }}
                 onChange={(e) => setCashInput(e.target.value)}
                 className="input-field mt-1 w-full bg-white"
               />
@@ -319,10 +323,14 @@ export function DailyClosingPage() {
               <input
                 id="calc-gpay"
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min="0"
                 placeholder="e.g. 23000"
                 value={gpayInput}
+                onKeyDown={(e) => {
+                  if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+                }}
                 onChange={(e) => setGpayInput(e.target.value)}
                 className="input-field mt-1 w-full bg-white"
               />
@@ -331,28 +339,31 @@ export function DailyClosingPage() {
         </div>
 
         <div className="grid grid-cols-3 divide-x divide-ember-border/60 overflow-hidden rounded-xl border border-ember-border/80 bg-[#FAF7F2] text-center">
-          <div className="p-2.5">
-            <p className="text-[11px] font-medium text-ember-muted">
-              Total Sales (மொத்த விற்பனை)
+          <div className="px-1.5 py-2">
+            <p className="text-[10px] font-medium leading-tight text-ember-muted sm:text-[11px]">
+              Total Sales
+              <span className="block text-[9px] sm:text-[10px]">மொத்த விற்பனை</span>
             </p>
-            <p className="num-cell mt-0.5 text-sm font-bold text-ember-primary sm:text-base">
+            <p className="num-cell mt-0.5 text-xs font-bold text-ember-primary sm:text-sm">
               {hasCalcInputs ? formatCurrency(todaySales) : '—'}
             </p>
           </div>
-          <div className="p-2.5">
-            <p className="text-[11px] font-medium text-ember-muted">
-              Expenses (செலவு)
+          <div className="px-1.5 py-2">
+            <p className="text-[10px] font-medium leading-tight text-ember-muted sm:text-[11px]">
+              Expenses
+              <span className="block text-[9px] sm:text-[10px]">செலவு</span>
             </p>
-            <p className="num-cell mt-0.5 text-sm font-bold text-ember-error sm:text-base">
+            <p className="num-cell mt-0.5 text-xs font-bold text-ember-error sm:text-sm">
               − {formatCurrency(expensesAmount)}
             </p>
           </div>
-          <div className="p-2.5">
-            <p className="text-[11px] font-medium text-ember-muted">
-              Today Profit (இன்றைய லாபம்)
+          <div className="px-1.5 py-2">
+            <p className="text-[10px] font-medium leading-tight text-ember-muted sm:text-[11px]">
+              Today Profit
+              <span className="block text-[9px] sm:text-[10px]">இன்றைய லாபம்</span>
             </p>
             <p
-              className={`num-cell mt-0.5 text-sm font-bold sm:text-base ${
+              className={`num-cell mt-0.5 text-xs font-bold sm:text-sm ${
                 !hasCalcInputs
                   ? 'text-ember-muted'
                   : todayProfit >= 0
@@ -368,7 +379,7 @@ export function DailyClosingPage() {
         </div>
 
         <div className="flex justify-end">
-          <button type="submit" disabled={!hasCalcInputs} className="btn-primary">
+          <button type="submit" disabled={!hasCalcInputs} className="btn-primary px-3.5 py-1.5 text-xs">
             Save Calculation
           </button>
         </div>
