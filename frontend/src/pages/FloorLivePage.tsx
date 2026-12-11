@@ -231,9 +231,9 @@ export function FloorLivePage() {
             />
 
             {/* Kitchen Zone (Top-Left) */}
-            <div className="absolute left-[3%] top-[4%] h-[39%] w-[50%] rounded-xl border-2 border-[#A64F3C]/40 bg-[#EFE4D6] p-2.5 shadow-xs">
+            <div className="absolute left-[3%] top-[4%] h-[39%] w-[50%] rounded-xl border-2 border-[#0B5226]/40 bg-[#EFE4D6] p-2.5 shadow-xs">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1 rounded-md bg-[#A64F3C] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white sm:text-xs">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[#0B5226] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white sm:text-xs">
                   <ChefHat className="h-3 w-3" />
                   <span>Kitchen</span>
                 </span>
@@ -241,18 +241,18 @@ export function FloorLivePage() {
               </div>
               {/* Stove & Prep Counter Graphics */}
               <div className="mt-2.5 grid grid-cols-3 gap-2 opacity-80">
-                <div className="flex h-7 items-center justify-around rounded-md border border-[#A64F3C]/40 bg-[#D9C7B2] px-1">
-                  <span className="h-3 w-3 rounded-full border-2 border-[#A64F3C] bg-[#F59E0B]/40" />
-                  <span className="h-3 w-3 rounded-full border-2 border-[#A64F3C] bg-[#F59E0B]/40" />
+                <div className="flex h-7 items-center justify-around rounded-md border border-[#0B5226]/40 bg-[#D9C7B2] px-1">
+                  <span className="h-3 w-3 rounded-full border-2 border-[#0B5226] bg-[#F59E0B]/40" />
+                  <span className="h-3 w-3 rounded-full border-2 border-[#0B5226] bg-[#F59E0B]/40" />
                 </div>
-                <div className="flex h-7 items-center justify-around rounded-md border border-[#A64F3C]/40 bg-[#D9C7B2] px-1">
-                  <span className="h-3 w-3 rounded-full border-2 border-[#A64F3C] bg-[#F59E0B]/40" />
-                  <span className="h-3 w-3 rounded-full border-2 border-[#A64F3C] bg-[#F59E0B]/40" />
+                <div className="flex h-7 items-center justify-around rounded-md border border-[#0B5226]/40 bg-[#D9C7B2] px-1">
+                  <span className="h-3 w-3 rounded-full border-2 border-[#0B5226] bg-[#F59E0B]/40" />
+                  <span className="h-3 w-3 rounded-full border-2 border-[#0B5226] bg-[#F59E0B]/40" />
                 </div>
-                <div className="h-7 rounded-md border border-[#A64F3C]/30 bg-white/70" />
+                <div className="h-7 rounded-md border border-[#0B5226]/30 bg-white/70" />
               </div>
               {/* Serving Pass-Through Counter */}
-              <div className="absolute bottom-0 left-[15%] right-[15%] h-2 rounded-t-md bg-[#A64F3C]/50" />
+              <div className="absolute bottom-0 left-[15%] right-[15%] h-2 rounded-t-md bg-[#0B5226]/50" />
             </div>
 
             {/* Billing Counter Zone (Top-Right) */}
@@ -310,7 +310,7 @@ export function FloorLivePage() {
             </div>
 
             {/* Entrance Door (Bottom-Center) */}
-            <div className="absolute bottom-0 left-[35%] flex h-[11%] w-[30%] items-center justify-center gap-1.5 rounded-t-xl border-2 border-b-0 border-[#A64F3C]/50 bg-white text-[10px] font-bold uppercase tracking-wider text-[#A64F3C] shadow-sm sm:text-xs">
+            <div className="absolute bottom-0 left-[35%] flex h-[11%] w-[30%] items-center justify-center gap-1.5 rounded-t-xl border-2 border-b-0 border-[#0B5226]/50 bg-white text-[10px] font-bold uppercase tracking-wider text-[#0B5226] shadow-sm sm:text-xs">
               <DoorOpen className="h-3.5 w-3.5" />
               <span>Main Entrance</span>
             </div>
@@ -328,7 +328,7 @@ export function FloorLivePage() {
                     {/* Mini Toy Figure SVG (Head + Body + Shadow) */}
                     <div className="relative flex flex-col items-center drop-shadow-md">
                       {isStaff && t.zone === 'KITCHEN' && (
-                        <span className="-mb-1 h-2.5 w-4 rounded-t-full border border-[#A64F3C] bg-white" />
+                        <span className="-mb-1 h-2.5 w-4 rounded-t-full border border-[#0B5226] bg-white" />
                       )}
                       {/* Toy Head */}
                       <span
@@ -339,7 +339,7 @@ export function FloorLivePage() {
                       {/* Toy Shoulders / Torso */}
                       <span
                         className={`-mt-0.5 flex h-4 w-6 items-center justify-center rounded-t-xl rounded-b-md border-2 border-white text-[8px] font-bold text-white sm:h-4.5 sm:w-7 ${
-                          isStaff ? 'bg-[#A64F3C]' : 'bg-[#2B7A5B]'
+                          isStaff ? 'bg-[#0B5226]' : 'bg-[#2B7A5B]'
                         }`}
                       >
                         {isStaff ? 'S' : 'G'}

@@ -19,7 +19,7 @@ export default defineConfig({
         short_name: 'RestaurantOS',
         description:
           'Daily operations, inventory, payroll, and catering management for Sri Murugabhavan',
-        theme_color: '#A64F3C',
+        theme_color: '#0B5226',
         background_color: '#FAF7F2',
         display: 'standalone',
         scope: '/',

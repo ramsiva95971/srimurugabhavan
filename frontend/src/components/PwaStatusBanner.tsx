@@ -162,7 +162,7 @@ export function PwaStatusBanner() {
           aria-label="Install RestaurantOS App"
           className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-[#D49A53]/50 bg-[#FFFFFF] px-4 py-3 text-sm text-[#29211E] shadow-lg"
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#A64F3C]/10 text-[#A64F3C]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0B5226]/10 text-[#0B5226]">
             <Download className="h-4 w-4" />
           </div>
           <div className="min-w-0 flex-1">
