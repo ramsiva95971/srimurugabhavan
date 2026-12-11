@@ -8,7 +8,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const INSTALL_DISMISSED_KEY = 'restaurantos_pwa_install_dismissed';
+const INSTALLED_KEY = 'restaurantos_pwa_installed';
 
 function isStandalonePwa(): boolean {
   if (typeof window === 'undefined') return false;
@@ -17,6 +17,15 @@ function isStandalonePwa(): boolean {
     window.matchMedia?.('(display-mode: standalone)')?.matches === true ||
     nav.standalone === true
   );
+}
+
+function hasPersistedInstall(): boolean {
+  if (isStandalonePwa()) return true;
+  try {
+    return localStorage.getItem(INSTALLED_KEY) === 'true';
+  } catch {
+    return false;
+  }
 }
 
 function isIosBrowser(): boolean {
@@ -29,14 +38,8 @@ export function PwaStatusBanner() {
   const [browserOffline, setBrowserOffline] = useState(!navigator.onLine);
   const [serverUnreachable, setServerUnreachable] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installDismissed, setInstallDismissed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(INSTALL_DISMISSED_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandalonePwa());
+  const [installSnoozed, setInstallSnoozed] = useState(false);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => hasPersistedInstall());
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -65,6 +68,11 @@ export function PwaStatusBanner() {
     const handleAppInstalled = () => {
       setIsInstalled(true);
       setInstallPrompt(null);
+      try {
+        localStorage.setItem(INSTALLED_KEY, 'true');
+      } catch {
+        // Ignore storage errors
+      }
     };
 
     window.addEventListener('online', handleOnline);
@@ -81,13 +89,17 @@ export function PwaStatusBanner() {
     };
   }, [queryClient]);
 
+  useEffect(() => {
+    if (!installSnoozed || isInstalled) return;
+    const timer = window.setTimeout(() => {
+      setInstallSnoozed(false);
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [installSnoozed, isInstalled]);
+
   const dismissInstall = () => {
-    setInstallDismissed(true);
-    try {
-      localStorage.setItem(INSTALL_DISMISSED_KEY, 'true');
-    } catch {
-      // Ignore storage errors
-    }
+    // Only snooze temporarily so the prompt keeps reminding until the PWA is installed
+    setInstallSnoozed(true);
   };
 
   const handleInstallClick = async () => {
@@ -97,14 +109,19 @@ export function PwaStatusBanner() {
     if (choice.outcome === 'accepted') {
       setIsInstalled(true);
       setInstallPrompt(null);
+      try {
+        localStorage.setItem(INSTALLED_KEY, 'true');
+      } catch {
+        // Ignore storage errors
+      }
     } else {
       dismissInstall();
     }
   };
 
   const isDisconnected = browserOffline || serverUnreachable;
-  const showIosHint = !isInstalled && !installDismissed && !installPrompt && isIosBrowser();
-  const showInstallBanner = !isInstalled && !installDismissed && (Boolean(installPrompt) || showIosHint);
+  const showIosHint = !isInstalled && !installSnoozed && !installPrompt && isIosBrowser();
+  const showInstallBanner = !isInstalled && !installSnoozed && (Boolean(installPrompt) || showIosHint);
 
   if (!isDisconnected && !needRefresh && !showInstallBanner) {
     return null;
