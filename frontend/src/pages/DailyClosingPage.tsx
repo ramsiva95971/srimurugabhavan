@@ -7,9 +7,37 @@ import { formatCurrency, todayIsoDate } from '../lib/format';
 import { useToast } from '../lib/toast';
 import {
   PageHeader,
-  StatCard,
   StatusBadge,
 } from '../components/UiPrimitives';
+
+interface CashTableState {
+  n500: string;
+  n200: string;
+  n100: string;
+  n50: string;
+  n20: string;
+  n10: string;
+  coins: string;
+}
+
+const EMPTY_CASH_TABLE: CashTableState = {
+  n500: '',
+  n200: '',
+  n100: '',
+  n50: '',
+  n20: '',
+  n10: '',
+  coins: '',
+};
+
+const DENOMINATIONS: Array<{ key: keyof Omit<CashTableState, 'coins'>; value: number; label: string }> = [
+  { key: 'n500', value: 500, label: '₹500' },
+  { key: 'n200', value: 200, label: '₹200' },
+  { key: 'n100', value: 100, label: '₹100' },
+  { key: 'n50', value: 50, label: '₹50' },
+  { key: 'n20', value: 20, label: '₹20' },
+  { key: 'n10', value: 10, label: '₹10' },
+];
 
 interface DailyCalcRecord {
   date: string;
@@ -17,6 +45,10 @@ interface DailyCalcRecord {
   expenses: number;
   cashAmount?: number;
   gpayAmount?: number;
+  openingBalance?: number;
+  todayBillAmount?: number;
+  extraDifference?: number;
+  cashTable?: CashTableState;
   todayTotal: number;
   todayRevenue: number;
   netChange: number;
@@ -34,11 +66,8 @@ function loadCalcMap(): Record<string, DailyCalcRecord> {
   }
 }
 
-function prevIsoDate(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
-  d.setDate(d.getDate() - 1);
-  const offsetMs = d.getTimezoneOffset() * 60_000;
-  return new Date(d.getTime() - offsetMs).toISOString().slice(0, 10);
+function blockNonNumericKey(e: React.KeyboardEvent<HTMLInputElement>) {
+  if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
 }
 
 export function DailyClosingPage() {
@@ -46,9 +75,11 @@ export function DailyClosingPage() {
   const [date, setDate] = useState(todayIsoDate());
 
   const [calcHistory, setCalcHistory] = useState<Record<string, DailyCalcRecord>>(() => loadCalcMap());
-  const [prevBalanceInput, setPrevBalanceInput] = useState('');
-  const [cashInput, setCashInput] = useState('');
   const [gpayInput, setGpayInput] = useState('');
+  const [manualCashInput, setManualCashInput] = useState('');
+  const [openingBalanceInput, setOpeningBalanceInput] = useState('');
+  const [todayBillInput, setTodayBillInput] = useState('');
+  const [cashTable, setCashTable] = useState<CashTableState>(EMPTY_CASH_TABLE);
 
   const expensesQuery = useQuery({
     queryKey: ['closing-expenses', date],
@@ -63,28 +94,47 @@ export function DailyClosingPage() {
   useEffect(() => {
     const saved = calcHistory[date];
     if (saved) {
-      setPrevBalanceInput(String(saved.previousBalance));
-      if (saved.cashAmount !== undefined || saved.gpayAmount !== undefined) {
-        setCashInput(saved.cashAmount ? String(saved.cashAmount) : '');
-        setGpayInput(saved.gpayAmount ? String(saved.gpayAmount) : '');
-      } else {
-        setCashInput(saved.todayTotal ? String(saved.todayTotal) : '');
-        setGpayInput('');
-      }
+      setGpayInput(saved.gpayAmount ? String(saved.gpayAmount) : '');
+      setManualCashInput(saved.cashAmount ? String(saved.cashAmount) : '');
+      const ob = saved.openingBalance ?? saved.previousBalance ?? 0;
+      setOpeningBalanceInput(ob ? String(ob) : '');
+      setTodayBillInput(saved.todayBillAmount ? String(saved.todayBillAmount) : '');
+      setCashTable(saved.cashTable ? { ...EMPTY_CASH_TABLE, ...saved.cashTable } : EMPTY_CASH_TABLE);
       return;
     }
-    const yesterdaySaved = calcHistory[prevIsoDate(date)];
-    setPrevBalanceInput(yesterdaySaved ? String(yesterdaySaved.todayTotal) : '');
-    setCashInput('');
     setGpayInput('');
+    setManualCashInput('');
+    setOpeningBalanceInput('');
+    setTodayBillInput('');
+    setCashTable(EMPTY_CASH_TABLE);
   }, [date, calcHistory]);
 
-  const prevBalNum = Number(prevBalanceInput || 0);
-  const cashNum = Number(cashInput || 0);
+  const hasCashTableInputs = Object.values(cashTable).some((v) => v.trim() !== '' && Number(v) > 0);
+  const totalCashFromTable = useMemo(() => {
+    const notesSum = DENOMINATIONS.reduce(
+      (sum, d) => sum + Number(cashTable[d.key] || 0) * d.value,
+      0,
+    );
+    return notesSum + Number(cashTable.coins || 0);
+  }, [cashTable]);
+
   const gpayNum = Number(gpayInput || 0);
+  const cashNum = hasCashTableInputs ? totalCashFromTable : Number(manualCashInput || 0);
+  const openingBalanceNum = Number(openingBalanceInput || 0);
+  const todayBillNum = Number(todayBillInput || 0);
+
+  const totalGpayCashExpenses = gpayNum + cashNum + expensesAmount;
+  const balanceAfterOpening = totalGpayCashExpenses - openingBalanceNum;
+  const extraDifference = balanceAfterOpening - todayBillNum;
+
   const todaySales = cashNum + gpayNum;
-  const hasCalcInputs = cashInput.trim() !== '' || gpayInput.trim() !== '';
   const todayProfit = todaySales - expensesAmount;
+  const hasAnyInput =
+    gpayInput.trim() !== '' ||
+    manualCashInput.trim() !== '' ||
+    hasCashTableInputs ||
+    openingBalanceInput.trim() !== '' ||
+    todayBillInput.trim() !== '';
 
   const recentCalcs = useMemo(
     () =>
@@ -96,13 +146,17 @@ export function DailyClosingPage() {
 
   const handleSaveCalculation = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!hasCalcInputs) return;
+    if (!hasAnyInput) return;
     const record: DailyCalcRecord = {
       date,
-      previousBalance: prevBalNum,
+      previousBalance: openingBalanceNum,
       expenses: expensesAmount,
       cashAmount: cashNum,
       gpayAmount: gpayNum,
+      openingBalance: openingBalanceNum,
+      todayBillAmount: todayBillNum,
+      extraDifference,
+      cashTable,
       todayTotal: todaySales,
       todayRevenue: todaySales,
       netChange: todayProfit,
@@ -119,13 +173,14 @@ export function DailyClosingPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-5">
+    <div className="mx-auto max-w-2xl space-y-4">
       <PageHeader
         title="Daily Closing"
-        subtitle="Calculate daily sales & profit"
+        subtitle="Cash · GPay · Expenses · Cash in Table"
         actions={
           <input
             type="date"
+            aria-label="Closing date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
             className="input-field h-9 w-auto py-1 text-xs sm:text-sm"
@@ -133,150 +188,258 @@ export function DailyClosingPage() {
         }
       />
 
-      {/* Daily Hotel Revenue Calculation */}
-      <form onSubmit={handleSaveCalculation} className="card-surface space-y-3 rounded-2xl p-4 sm:p-5">
+      <form onSubmit={handleSaveCalculation} className="card-surface space-y-3 rounded-2xl p-3.5 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-ember-primary/10 text-ember-primary">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ember-primary/10 text-ember-primary">
               <Calculator className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-ember-text sm:text-base">
-                Daily Revenue Calculation
-              </h2>
+              <h2 className="text-base font-bold text-ember-text">Daily Closing Calculation</h2>
               <p className="text-[11px] text-ember-muted">
-                Cash + GPay = Today Hotel Total · Total Sales − Expenses = Today Profit
+                GPay + Cash + Expenses · Opening Balance · Today Bill
               </p>
             </div>
           </div>
-          {calcHistory[date] && (
-            <StatusBadge status="Saved" tone="green" />
-          )}
+          {calcHistory[date] && <StatusBadge status="Saved" tone="green" />}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="calc-prev-balance" className="block text-xs font-semibold text-ember-text">
-              Previous Balance (₹)
-            </label>
-            <input
-              id="calc-prev-balance"
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              placeholder="e.g. 40000"
-              value={prevBalanceInput}
-              onKeyDown={(e) => {
-                if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
-              }}
-              onChange={(e) => setPrevBalanceInput(e.target.value)}
-              className="input-field mt-1 w-full"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-ember-text">
-              Expenses on {date}
-            </label>
-            <div className="mt-1 flex h-10 items-center justify-between rounded-xl border border-ember-border bg-[#FAF7F2] px-3 text-sm font-semibold text-ember-error">
-              <span>− {formatCurrency(expensesAmount)}</span>
-              <Link to="/expenses" className="text-[11px] font-medium text-ember-primary hover:underline">
-                View
-              </Link>
+        {/* Main Calculation Sheet */}
+        <div className="space-y-2">
+          {/* Expenses, GPay, Cash, Total */}
+          <div className="overflow-hidden rounded-xl border border-ember-border bg-white divide-y divide-ember-border/60">
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-ember-text">Expenses</span>
+                <Link
+                  to="/expenses"
+                  className="text-[11px] font-medium text-ember-primary hover:underline"
+                >
+                  View
+                </Link>
+              </div>
+              <span className="num-cell text-sm font-bold text-ember-text sm:text-base">
+                {expensesQuery.isError ? 'Unavailable' : formatCurrency(expensesAmount)}
+              </span>
             </div>
-          </div>
-        </div>
 
-        <div className="rounded-xl border border-ember-border/80 bg-[#FAF7F2]/60 p-3 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ember-text">
-              Today Hotel Total
-            </span>
-            <span className="num-cell text-xs font-bold text-ember-primary">
-              {hasCalcInputs ? formatCurrency(todaySales) : '₹0.00'}
-            </span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="calc-cash" className="block text-xs font-semibold text-ember-text">
-                Cash (₹)
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <label htmlFor="calc-gpay" className="text-sm font-medium text-ember-text">
+                GPay / UPI
               </label>
-              <input
-                id="calc-cash"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                placeholder="e.g. 35000"
-                value={cashInput}
-                onKeyDown={(e) => {
-                  if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
-                }}
-                onChange={(e) => setCashInput(e.target.value)}
-                className="input-field mt-1 w-full bg-white"
-              />
+              <div className="relative w-36 sm:w-44">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-ember-muted">
+                  ₹
+                </span>
+                <input
+                  id="calc-gpay"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={gpayInput}
+                  onKeyDown={blockNonNumericKey}
+                  onChange={(e) => setGpayInput(e.target.value)}
+                  className="num-cell w-full rounded-lg border border-ember-border bg-[#FAF7F2]/60 py-1.5 pl-6 pr-2.5 text-right text-sm font-semibold text-ember-text focus:border-ember-primary focus:bg-white focus:outline-none"
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="calc-gpay" className="block text-xs font-semibold text-ember-text">
-                GPay / UPI (₹)
+
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <div>
+                <label htmlFor="calc-cash" className="text-sm font-medium text-ember-text">
+                  Cash
+                </label>
+                {hasCashTableInputs && (
+                  <span className="ml-1.5 text-[10px] font-medium text-[#3F7658]">
+                    (from table)
+                  </span>
+                )}
+              </div>
+              {hasCashTableInputs ? (
+                <span className="num-cell text-sm font-bold text-ember-text sm:text-base">
+                  {formatCurrency(totalCashFromTable)}
+                </span>
+              ) : (
+                <div className="relative w-36 sm:w-44">
+                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-ember-muted">
+                    ₹
+                  </span>
+                  <input
+                    id="calc-cash"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={manualCashInput}
+                    onKeyDown={blockNonNumericKey}
+                    onChange={(e) => setManualCashInput(e.target.value)}
+                    className="num-cell w-full rounded-lg border border-ember-border bg-[#FAF7F2]/60 py-1.5 pl-6 pr-2.5 text-right text-sm font-semibold text-ember-text focus:border-ember-primary focus:bg-white focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 bg-[#E9F2EC] px-3.5 py-2.5">
+              <span className="text-sm font-bold text-ember-text">
+                Total (GPay + Cash + Expenses)
+              </span>
+              <span className="num-cell text-sm font-bold text-[#1B4332] sm:text-base">
+                {formatCurrency(totalGpayCashExpenses)}
+              </span>
+            </div>
+          </div>
+
+          {/* Opening Balance & Adjusted Balance */}
+          <div className="overflow-hidden rounded-xl border border-ember-border bg-white divide-y divide-ember-border/60">
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <label htmlFor="calc-opening-balance" className="text-sm font-medium text-ember-text">
+                Opening Balance
               </label>
-              <input
-                id="calc-gpay"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0"
-                placeholder="e.g. 23000"
-                value={gpayInput}
-                onKeyDown={(e) => {
-                  if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
-                }}
-                onChange={(e) => setGpayInput(e.target.value)}
-                className="input-field mt-1 w-full bg-white"
-              />
+              <div className="relative w-36 sm:w-44">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-ember-muted">
+                  ₹
+                </span>
+                <input
+                  id="calc-opening-balance"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={openingBalanceInput}
+                  onKeyDown={blockNonNumericKey}
+                  onChange={(e) => setOpeningBalanceInput(e.target.value)}
+                  className="num-cell w-full rounded-lg border border-ember-border bg-[#FAF7F2]/60 py-1.5 pl-6 pr-2.5 text-right text-sm font-semibold text-ember-text focus:border-ember-primary focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 bg-[#E9F2EC] px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-ember-text sm:text-sm">
+                Balance after opening balance adjustment
+              </span>
+              <span className="num-cell text-sm font-bold text-[#1B4332] sm:text-base">
+                {formatCurrency(balanceAfterOpening)}
+              </span>
+            </div>
+          </div>
+
+          {/* Today Bill Amount & Extra / Difference */}
+          <div className="overflow-hidden rounded-xl border border-ember-border bg-white divide-y divide-ember-border/60">
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <label htmlFor="calc-today-bill" className="text-sm font-medium text-ember-text">
+                Today Bill Amount
+              </label>
+              <div className="relative w-36 sm:w-44">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-ember-muted">
+                  ₹
+                </span>
+                <input
+                  id="calc-today-bill"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={todayBillInput}
+                  onKeyDown={blockNonNumericKey}
+                  onChange={(e) => setTodayBillInput(e.target.value)}
+                  className="num-cell w-full rounded-lg border border-ember-border bg-[#FAF7F2]/60 py-1.5 pl-6 pr-2.5 text-right text-sm font-semibold text-ember-text focus:border-ember-primary focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 bg-[#E9F2EC] px-3.5 py-2.5">
+              <span className="text-sm font-bold text-ember-text">Extra / Difference</span>
+              <span
+                className={`num-cell text-sm font-bold sm:text-base ${
+                  extraDifference >= 0 ? 'text-[#1B4332]' : 'text-ember-error'
+                }`}
+              >
+                {extraDifference < 0 ? '− ' : ''}
+                {formatCurrency(Math.abs(extraDifference))}
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 divide-x divide-ember-border/60 overflow-hidden rounded-xl border border-ember-border/80 bg-[#FAF7F2] text-center">
-          <div className="px-1.5 py-2">
-            <p className="text-[10px] font-medium leading-tight text-ember-muted sm:text-[11px]">
-              Total Sales
-            </p>
-            <p className="num-cell mt-0.5 text-xs font-bold text-ember-primary sm:text-sm">
-              {hasCalcInputs ? formatCurrency(todaySales) : '—'}
-            </p>
+        {/* Cash in Table */}
+        <div className="overflow-hidden rounded-xl border border-ember-primary/40 bg-white">
+          <div className="bg-ember-primary px-4 py-2 text-center text-sm font-bold text-white">
+            Cash in Table
           </div>
-          <div className="px-1.5 py-2">
-            <p className="text-[10px] font-medium leading-tight text-ember-muted sm:text-[11px]">
-              Expenses
-            </p>
-            <p className="num-cell mt-0.5 text-xs font-bold text-ember-error sm:text-sm">
-              − {formatCurrency(expensesAmount)}
-            </p>
-          </div>
-          <div className="px-1.5 py-2">
-            <p className="text-[10px] font-medium leading-tight text-ember-muted sm:text-[11px]">
-              Today Profit
-            </p>
-            <p
-              className={`num-cell mt-0.5 text-xs font-bold sm:text-sm ${
-                !hasCalcInputs
-                  ? 'text-ember-muted'
-                  : todayProfit >= 0
-                    ? 'text-[#3F7658]'
-                    : 'text-ember-error'
-              }`}
-            >
-              {hasCalcInputs
-                ? `${todayProfit < 0 ? '−' : ''}${formatCurrency(Math.abs(todayProfit))}`
-                : '—'}
-            </p>
+          <div className="divide-y divide-ember-border/60">
+            {DENOMINATIONS.map((d) => {
+              const countStr = cashTable[d.key];
+              const rowTotal = Number(countStr || 0) * d.value;
+              return (
+                <div
+                  key={d.key}
+                  className="grid grid-cols-[1fr_1fr] items-center divide-x divide-ember-border/60 text-sm"
+                >
+                  <div className="flex items-center justify-center gap-2 px-3 py-1.5">
+                    <span className="w-12 text-right font-medium text-ember-text">{d.label} ×</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      aria-label={`${d.label} note count`}
+                      placeholder="0"
+                      value={countStr}
+                      onKeyDown={blockNonNumericKey}
+                      onChange={(e) =>
+                        setCashTable((prev) => ({ ...prev, [d.key]: e.target.value }))
+                      }
+                      className="num-cell w-16 rounded-md border border-ember-border bg-[#FAF7F2]/70 px-2 py-1 text-center text-sm font-semibold text-ember-text focus:border-ember-primary focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div className="num-cell px-4 py-1.5 text-right font-semibold text-ember-text">
+                    {formatCurrency(rowTotal)}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Coins row */}
+            <div className="grid grid-cols-[1fr_1fr] items-center divide-x divide-ember-border/60 text-sm">
+              <div className="flex items-center justify-center gap-2 px-3 py-1.5">
+                <span className="w-12 text-right font-medium text-ember-text">Coins</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  aria-label="Coins amount"
+                  placeholder="0"
+                  value={cashTable.coins}
+                  onKeyDown={blockNonNumericKey}
+                  onChange={(e) =>
+                    setCashTable((prev) => ({ ...prev, coins: e.target.value }))
+                  }
+                  className="num-cell w-16 rounded-md border border-ember-border bg-[#FAF7F2]/70 px-2 py-1 text-center text-sm font-semibold text-ember-text focus:border-ember-primary focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="num-cell px-4 py-1.5 text-right font-semibold text-ember-text">
+                {formatCurrency(Number(cashTable.coins || 0))}
+              </div>
+            </div>
+
+            {/* Total Cash */}
+            <div className="grid grid-cols-[1fr_1fr] items-center divide-x divide-ember-border/60 bg-[#E9F2EC] text-sm font-bold text-[#1B4332]">
+              <div className="px-4 py-2 text-center">Total Cash</div>
+              <div className="num-cell px-4 py-2 text-right">
+                {formatCurrency(totalCashFromTable)}
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="flex justify-end">
-          <button type="submit" disabled={!hasCalcInputs} className="btn-primary px-3.5 py-1.5 text-xs">
+        <div className="flex justify-end pt-1">
+          <button type="submit" disabled={!hasAnyInput} className="btn-primary px-5 py-2 text-sm">
             Save Calculation
           </button>
         </div>
@@ -292,7 +455,7 @@ export function DailyClosingPage() {
                   key={rec.date}
                   type="button"
                   onClick={() => setDate(rec.date)}
-                  className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-[#FAF7F2]"
+                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[#FAF7F2]"
                 >
                   <span className="font-semibold text-ember-text">{rec.date}</span>
                   <span className="text-ember-muted">
@@ -300,10 +463,12 @@ export function DailyClosingPage() {
                   </span>
                   <span
                     className={`num-cell font-bold ${
-                      rec.todayTotal - rec.expenses >= 0 ? 'text-[#3F7658]' : 'text-ember-error'
+                      (rec.extraDifference ?? 0) >= 0 ? 'text-[#3F7658]' : 'text-ember-error'
                     }`}
                   >
-                    Profit: {formatCurrency(rec.todayTotal - rec.expenses)}
+                    {rec.extraDifference !== undefined
+                      ? `Diff: ${formatCurrency(rec.extraDifference)}`
+                      : `Profit: ${formatCurrency(rec.todayTotal - rec.expenses)}`}
                   </span>
                 </button>
               ))}
@@ -311,21 +476,6 @@ export function DailyClosingPage() {
           </div>
         )}
       </form>
-
-      <StatCard
-        label={`Expenses on ${date}`}
-        value={
-          expensesQuery.isError
-            ? 'Unavailable'
-            : formatCurrency(expensesQuery.data?.data.grandTotal)
-        }
-        hint={
-          expensesQuery.isError
-            ? 'Could not load expenses'
-            : `${expensesQuery.data?.data.totalExpensesCount ?? 0} expense entries`
-        }
-        accent="amber"
-      />
     </div>
   );
 }
