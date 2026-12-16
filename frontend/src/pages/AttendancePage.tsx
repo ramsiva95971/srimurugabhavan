@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Check, CheckCheck, ChevronLeft, ChevronRight, Lock, Search, X } from 'lucide-react';
+import { Check, CheckCheck, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { apiRequest, getApiErrorMessage, newIdempotencyKey } from '../lib/api';
 import { formatDateDisplay, todayIsoDate } from '../lib/format';
 import { useToast } from '../lib/toast';
@@ -83,7 +83,6 @@ export function AttendancePage({
   const today = todayIsoDate();
   const [tab, setTab] = useState<AttendanceTab>('mark');
   const [date, setDate] = useState(today);
-  const isPastLocked = date < today;
   const [draftStatuses, setDraftStatuses] = useState<Record<string, AttendanceStatus>>({});
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -340,12 +339,6 @@ export function AttendancePage({
                 </span>
               </div>
             </div>
-            {isPastLocked && (
-              <div className="flex items-center gap-2 border-t border-ember-border/60 bg-amber-50/80 px-3.5 py-2 text-xs font-medium text-amber-900">
-                <Lock className="h-3.5 w-3.5 shrink-0 text-amber-700" />
-                <span>Locked — attendance can only be changed on the same day before 11:59 PM.</span>
-              </div>
-            )}
           </div>
 
           {(staffQuery.isLoading || dayAttendanceQuery.isLoading) && <LoadingState />}
@@ -385,25 +378,23 @@ export function AttendancePage({
                   <span className="text-xs font-semibold uppercase tracking-wider text-ember-muted">
                     Team ({staff.length})
                   </span>
-                  {!isPastLocked && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next: Record<string, AttendanceStatus> = { ...draftStatuses };
-                        for (const s of staff) {
-                          if (!markedMap.get(s.id)?.status && !next[s.id]) {
-                            next[s.id] = 'PRESENT';
-                          }
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, AttendanceStatus> = { ...draftStatuses };
+                      for (const s of staff) {
+                        if (!markedMap.get(s.id)?.status && !next[s.id]) {
+                          next[s.id] = 'PRESENT';
                         }
-                        setDraftStatuses(next);
-                      }}
-                      disabled={notMarkedCount === 0}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#3F7658] hover:underline disabled:opacity-40"
-                    >
-                      <CheckCheck className="h-3.5 w-3.5" />
-                      <span>Mark All Present</span>
-                    </button>
-                  )}
+                      }
+                      setDraftStatuses(next);
+                    }}
+                    disabled={notMarkedCount === 0}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#3F7658] hover:underline disabled:opacity-40"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" />
+                    <span>Mark All Present</span>
+                  </button>
                 </div>
 
                 <div className="divide-y divide-ember-border/60">
@@ -439,11 +430,10 @@ export function AttendancePage({
                             type="button"
                             aria-label={`Mark ${s.fullName} Present`}
                             title="Present"
-                            disabled={isPastLocked}
                             onClick={() =>
                               setDraftStatuses((prev) => ({ ...prev, [s.id]: 'PRESENT' }))
                             }
-                            className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                            className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold transition-all ${
                               currentStatus === 'PRESENT'
                                 ? 'border-ember-success bg-ember-success text-white shadow-xs'
                                 : 'border-ember-border bg-[#FAF7F2] text-ember-muted hover:border-ember-success/50 hover:text-ember-success'
@@ -456,11 +446,10 @@ export function AttendancePage({
                             type="button"
                             aria-label={`Mark ${s.fullName} Half Day`}
                             title="Half Day"
-                            disabled={isPastLocked}
                             onClick={() =>
                               setDraftStatuses((prev) => ({ ...prev, [s.id]: 'HALF_DAY' }))
                             }
-                            className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                            className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold transition-all ${
                               currentStatus === 'HALF_DAY'
                                 ? 'border-[#C58A36] bg-[#C58A36] text-white shadow-xs'
                                 : 'border-ember-border bg-[#FAF7F2] text-ember-muted hover:border-[#C58A36]/50 hover:text-[#9A6820]'
@@ -473,11 +462,10 @@ export function AttendancePage({
                             type="button"
                             aria-label={`Mark ${s.fullName} Absent`}
                             title="Absent"
-                            disabled={isPastLocked}
                             onClick={() =>
                               setDraftStatuses((prev) => ({ ...prev, [s.id]: 'ABSENT' }))
                             }
-                            className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                            className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold transition-all ${
                               currentStatus === 'ABSENT'
                                 ? 'border-ember-error bg-ember-error text-white shadow-xs'
                                 : 'border-ember-border bg-[#FAF7F2] text-ember-muted hover:border-ember-error/50 hover:text-ember-error'

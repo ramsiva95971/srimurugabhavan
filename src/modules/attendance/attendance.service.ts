@@ -16,12 +16,6 @@ import type {
   UpdateAttendanceInput,
 } from './attendance.schema';
 
-function getLocalTodayIso(): string {
-  const now = new Date();
-  const offsetMs = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
-}
-
 export class AttendanceService {
   async recordAttendance(actor: ActorContext, input: CreateAttendanceInput) {
     const staff = await prisma.staff.findFirst({
@@ -40,13 +34,6 @@ export class AttendanceService {
     }
 
     const attendanceDate = parseUtcDate(input.attendanceDate, 'attendanceDate');
-
-    if (input.attendanceDate < getLocalTodayIso()) {
-      throw new UnprocessableEntityError(
-        'Attendance for past dates is locked after 11:59 PM and cannot be modified',
-        'ATTENDANCE_DATE_LOCKED',
-      );
-    }
 
     const duplicate = await prisma.attendance.findUnique({
       where: {
@@ -103,14 +90,6 @@ export class AttendanceService {
 
     if (!existing) {
       throw new NotFoundError('Attendance record not found', 'ATTENDANCE_NOT_FOUND');
-    }
-
-    const recordDateIso = existing.attendanceDate.toISOString().slice(0, 10);
-    if (recordDateIso < getLocalTodayIso()) {
-      throw new UnprocessableEntityError(
-        'Attendance for past dates is locked after 11:59 PM and cannot be modified',
-        'ATTENDANCE_DATE_LOCKED',
-      );
     }
 
     return prisma.$transaction(async (tx) => {
