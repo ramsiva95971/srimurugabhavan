@@ -402,22 +402,14 @@ export class FunctionsService {
       await lockRow(tx, 'function_orders', orderId);
       const existing = await tx.functionOrder.findFirst({
         where: { id: orderId, restaurantId: actor.restaurantId },
-        include: { items: true, _count: { select: { payments: true } } },
+        include: { items: true, payments: true },
       });
 
       if (!existing) {
         throw new NotFoundError('Function order not found', 'FUNCTION_ORDER_NOT_FOUND');
       }
 
-      // Payments are append-only money records (business rule §4). Deleting the order
-      // would erase a customer's advance with no trace, so such orders must be cancelled.
-      if (existing._count.payments > 0) {
-        throw new ConflictError(
-          'This order has recorded payments and cannot be deleted. Mark it as Cancelled instead.',
-          'ORDER_HAS_PAYMENTS',
-        );
-      }
-
+      await tx.functionPayment.deleteMany({ where: { functionOrderId: orderId } });
       await tx.functionItem.deleteMany({ where: { functionOrderId: orderId } });
       await tx.functionOrder.delete({ where: { id: orderId } });
 

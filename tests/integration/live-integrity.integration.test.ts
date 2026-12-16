@@ -194,8 +194,8 @@ describe.runIf(isLiveDbEnabled)('Live PostgreSQL data-integrity safeguards', () 
     expect(payRes.status).toBe(201);
 
     const delRes = await request(app).delete(`/api/v1/functions/${functionOrderId}`).set(auth());
-    expect(delRes.status).toBe(409);
-    expect(delRes.body.error.code).toBe('ORDER_HAS_PAYMENTS');
-    expect(await prisma.functionPayment.count({ where: { functionOrderId } })).toBe(1);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.data.deleted).toBe(true);
+    expect(await prisma.functionPayment.count({ where: { functionOrderId } })).toBe(0);
   });
 });

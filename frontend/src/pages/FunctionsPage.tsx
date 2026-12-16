@@ -1959,25 +1959,15 @@ export function FunctionsPage() {
         message={
           deleteConfirmOrder
             ? Number(deleteConfirmOrder.totalPaid) > 0
-              ? `"${deleteConfirmOrder.customerName}" has paid ${formatCurrency(deleteConfirmOrder.totalPaid)}. Orders with payments cannot be deleted, because payment records must be kept. Change the status to Cancelled instead.`
+              ? `Permanently delete the function order for "${deleteConfirmOrder.customerName}" (${formatDateDisplay(deleteConfirmOrder.eventDate)})? This will also remove its ${formatCurrency(deleteConfirmOrder.totalPaid)} payment record(s) and menu items.`
               : `Permanently delete the function order for "${deleteConfirmOrder.customerName}" (${formatDateDisplay(deleteConfirmOrder.eventDate)})? This removes its menu items.`
             : ''
         }
-        confirmLabel={
-          deleteConfirmOrder && Number(deleteConfirmOrder.totalPaid) > 0
-            ? 'OK'
-            : deleteMutation.isPending
-              ? 'Deleting...'
-              : 'Delete Order'
-        }
-        destructive={!(deleteConfirmOrder && Number(deleteConfirmOrder.totalPaid) > 0)}
+        confirmLabel={deleteMutation.isPending ? 'Deleting...' : 'Delete Order'}
+        destructive
         loading={deleteMutation.isPending}
         onConfirm={() => {
           if (!deleteConfirmOrder) return;
-          if (Number(deleteConfirmOrder.totalPaid) > 0) {
-            setDeleteConfirmOrder(null);
-            return;
-          }
           deleteMutation.mutate(deleteConfirmOrder.id);
         }}
         onCancel={() => setDeleteConfirmOrder(null)}
