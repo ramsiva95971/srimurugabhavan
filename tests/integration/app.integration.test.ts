@@ -29,10 +29,10 @@ describe('HTTP API security & health integration', () => {
   it('rejects unauthenticated access to protected business endpoints with 401', async () => {
     const endpoints = [
       { method: 'get' as const, path: '/api/v1/auth/me' },
-      { method: 'get' as const, path: '/api/v1/food-items' },
-      { method: 'get' as const, path: '/api/v1/meal-types' },
-      { method: 'post' as const, path: '/api/v1/meal-sessions' },
-      { method: 'get' as const, path: '/api/v1/reports/food/daily' },
+      { method: 'get' as const, path: '/api/v1/expenses' },
+      { method: 'get' as const, path: '/api/v1/staff' },
+      { method: 'get' as const, path: '/api/v1/attendance' },
+      { method: 'get' as const, path: '/api/v1/functions' },
     ];
 
     for (const ep of endpoints) {
