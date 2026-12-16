@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
 import {
   BarChart3,
   Calculator,
@@ -41,34 +41,34 @@ interface MoreNavItem extends NavItem {
 
 const MORE_GROUPS: Array<{ title: string; items: MoreNavItem[] }> = [
   {
-    title: 'Operations & Kitchen · சமையல் & செயல்பாடு',
+    title: 'Operations',
     items: [
       {
         to: '/functions',
-        label: 'Function Orders · விசேஷ ஆர்டர்',
+        label: 'Function Orders',
         subtitle: 'Bookings, events & catering',
         icon: CalendarHeart,
       },
     ],
   },
   {
-    title: 'Finance & Reports · கணக்கு & அறிக்கை',
+    title: 'Finance & Reports',
     items: [
       {
         to: '/reports',
-        label: 'Reports · அறிக்கைகள்',
-        subtitle: 'Daily, weekly & monthly',
+        label: 'Reports',
+        subtitle: 'Profit, Expenses & Attendance',
         icon: BarChart3,
       },
     ],
   },
   {
-    title: 'System · அமைப்புகள்',
+    title: 'System',
     items: [
       {
         to: '/settings',
-        label: 'Settings · அமைப்புகள்',
-        subtitle: 'Restaurant, WhatsApp & categories',
+        label: 'Settings',
+        subtitle: 'Restaurant, account & categories',
         icon: Settings,
       },
     ],
@@ -141,6 +141,18 @@ export function Layout() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            to="/reports"
+            aria-label="Open Reports"
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors active:scale-95 ${
+              location.pathname === '/reports'
+                ? 'bg-white text-ember-primary'
+                : 'bg-white/15 text-white hover:bg-white/25'
+            }`}
+          >
+            <BarChart3 className="h-3 w-3 shrink-0" />
+            <span>Reports</span>
+          </Link>
           <button
             type="button"
             onClick={() => setCalendarOpen(true)}
@@ -243,6 +255,17 @@ export function Layout() {
             <span>{auth?.restaurant.name ?? 'Sri Murugabhavan'} Operations Console</span>
           </div>
           <div className="flex items-center gap-2">
+            <Link
+              to="/reports"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                location.pathname === '/reports'
+                  ? 'border-ember-primary bg-ember-primary text-white'
+                  : 'border-ember-border bg-ember-card text-ember-text hover:border-ember-primary/40 hover:text-ember-primary'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              <span>Reports</span>
+            </Link>
             <button
               type="button"
               onClick={() => setCalendarOpen(true)}

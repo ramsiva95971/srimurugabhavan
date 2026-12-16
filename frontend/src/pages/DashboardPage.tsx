@@ -56,13 +56,17 @@ export function DashboardPage() {
 
   const todayExpenses = todayExpensesListQuery.data?.data ?? [];
 
-  const pendingItems: Array<{ label: string; detail: string; to: string }> = [];
-  if (unmarkedStaffCount > 0) {
-    pendingItems.push({
-      label: 'Mark staff attendance',
-      detail: `${unmarkedStaffCount} staff member(s) pending today`,
-      to: '/attendance',
-    });
+  let todayClosingTotal: number | null = null;
+  try {
+    const raw = localStorage.getItem('sm_daily_revenue_calc_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, { todayTotal?: number }>;
+      if (parsed[today] && parsed[today].todayTotal !== undefined) {
+        todayClosingTotal = Number(parsed[today].todayTotal);
+      }
+    }
+  } catch {
+    // ignore storage read error
   }
 
   const formattedWeekday = new Date().toLocaleDateString('en-IN', {
@@ -131,7 +135,7 @@ export function DashboardPage() {
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-ember-text">Expenses</p>
-                  <p className="truncate text-[11px] text-ember-muted">செலவுகள்</p>
+                  <p className="truncate text-[11px] text-ember-muted">Daily &amp; Monthly</p>
                 </div>
               </Link>
 
@@ -145,7 +149,9 @@ export function DashboardPage() {
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-ember-text">Daily Closing</p>
                   <p className="truncate text-[11px] font-medium text-ember-muted">
-                    வருவாய் &amp; கணக்கு
+                    {todayClosingTotal !== null
+                      ? `Saved · ${formatCurrency(todayClosingTotal)}`
+                      : 'Cash, GPay & Table'}
                   </p>
                 </div>
               </Link>
@@ -160,7 +166,7 @@ export function DashboardPage() {
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-ember-text">Attendance</p>
                   <p className="truncate text-[11px] text-ember-muted">
-                    {presentCount} வருகை · {unmarkedStaffCount} பாக்கி
+                    {presentCount} Present · {unmarkedStaffCount} Pending
                   </p>
                 </div>
               </Link>
@@ -174,7 +180,7 @@ export function DashboardPage() {
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-ember-text">Functions</p>
-                  <p className="truncate text-[11px] text-ember-muted">விசேஷ ஆர்டர்</p>
+                  <p className="truncate text-[11px] text-ember-muted">Bookings &amp; Catering</p>
                 </div>
               </Link>
             </div>

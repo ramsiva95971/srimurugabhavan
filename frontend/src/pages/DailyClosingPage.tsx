@@ -446,7 +446,13 @@ export function DailyClosingPage() {
           </div>
         </div>
 
-        <div className="flex justify-end pt-1">
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <Link
+            to="/reports"
+            className="text-xs font-semibold text-ember-primary hover:underline"
+          >
+            View Reports →
+          </Link>
           <button type="submit" disabled={!hasAnyInput} className="btn-primary px-5 py-2 text-sm">
             Save Calculation
           </button>

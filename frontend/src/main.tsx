@@ -15,6 +15,16 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// Auto-reload once when a new PWA service worker takes control after deployment
+if ('serviceWorker' in navigator) {
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
