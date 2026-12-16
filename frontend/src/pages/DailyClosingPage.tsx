@@ -95,7 +95,9 @@ export function DailyClosingPage() {
     const saved = calcHistory[date];
     if (saved) {
       setGpayInput(saved.gpayAmount ? String(saved.gpayAmount) : '');
-      setManualCashInput(saved.cashAmount ? String(saved.cashAmount) : '');
+      const hasSavedTable =
+        saved.cashTable && Object.values(saved.cashTable).some((v) => v.trim() !== '' && Number(v) > 0);
+      setManualCashInput(!hasSavedTable && saved.cashAmount ? String(saved.cashAmount) : '');
       const ob = saved.openingBalance ?? saved.previousBalance ?? 0;
       setOpeningBalanceInput(ob ? String(ob) : '');
       setTodayBillInput(saved.todayBillAmount ? String(saved.todayBillAmount) : '');
@@ -125,10 +127,11 @@ export function DailyClosingPage() {
 
   const totalGpayCashExpenses = gpayNum + cashNum + expensesAmount;
   const balanceAfterOpening = totalGpayCashExpenses - openingBalanceNum;
-  const extraDifference = balanceAfterOpening - todayBillNum;
+  const hasTodayBill = todayBillInput.trim() !== '';
+  const extraDifference = hasTodayBill ? balanceAfterOpening - todayBillNum : 0;
 
-  const todaySales = cashNum + gpayNum;
-  const todayProfit = todaySales - expensesAmount;
+  const todaySales = balanceAfterOpening;
+  const todayProfit = balanceAfterOpening - expensesAmount;
   const hasAnyInput =
     gpayInput.trim() !== '' ||
     manualCashInput.trim() !== '' ||
@@ -356,11 +359,16 @@ export function DailyClosingPage() {
               <span className="text-sm font-bold text-ember-text">Extra / Difference</span>
               <span
                 className={`num-cell text-sm font-bold sm:text-base ${
-                  extraDifference >= 0 ? 'text-[#1B4332]' : 'text-ember-error'
+                  !hasTodayBill
+                    ? 'text-ember-muted'
+                    : extraDifference >= 0
+                      ? 'text-[#1B4332]'
+                      : 'text-ember-error'
                 }`}
               >
-                {extraDifference < 0 ? '− ' : ''}
-                {formatCurrency(Math.abs(extraDifference))}
+                {!hasTodayBill
+                  ? '—'
+                  : `${extraDifference < 0 ? '− ' : ''}${formatCurrency(Math.abs(extraDifference))}`}
               </span>
             </div>
           </div>
