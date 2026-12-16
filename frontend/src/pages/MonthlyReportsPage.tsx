@@ -714,7 +714,7 @@ export function MonthlyReportsPage() {
               </p>
             </div>
             <div className="bg-[#3F7658]/10 p-3">
-              <p className="text-[11px] font-medium text-ember-muted">Net Profit</p>
+              <p className="text-[11px] font-medium text-ember-muted">Balance / Profit</p>
               <p
                 className={`num-cell mt-0.5 text-sm font-bold sm:text-base ${
                   profitNetBalance >= 0 ? 'text-[#3F7658]' : 'text-ember-error'
@@ -735,14 +735,31 @@ export function MonthlyReportsPage() {
             </div>
           )}
 
-          {Number(monthlyExpenseReportQuery.data?.data.grandTotal ?? 0) > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ember-border/80 bg-[#FAF7F2] px-3.5 py-2 text-xs text-ember-muted">
-              <span>Separate Monthly Expenses ({selectedYearMonth}):</span>
-              <span className="num-cell font-semibold text-ember-text">
-                {formatCurrency(monthlyExpenseReportQuery.data?.data.grandTotal)}
-              </span>
-            </div>
-          )}
+          {Number(monthlyExpenseReportQuery.data?.data.grandTotal ?? 0) > 0 && (() => {
+            const monthlyExp = Number(monthlyExpenseReportQuery.data?.data.grandTotal ?? 0);
+            const balanceAfterMonthly = profitNetBalance - monthlyExp;
+            return (
+              <div className="space-y-1.5 rounded-xl border border-ember-border/80 bg-[#FAF7F2] px-3.5 py-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2 text-ember-muted">
+                  <span>Separate Monthly Expenses ({selectedYearMonth}):</span>
+                  <span className="num-cell font-semibold text-ember-error">
+                    − {formatCurrency(monthlyExp)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-ember-border/60 pt-1.5 font-bold text-ember-text">
+                  <span>Balance after Monthly Expenses:</span>
+                  <span
+                    className={`num-cell ${
+                      balanceAfterMonthly >= 0 ? 'text-[#3F7658]' : 'text-ember-error'
+                    }`}
+                  >
+                    {balanceAfterMonthly < 0 ? '− ' : ''}
+                    {formatCurrency(Math.abs(balanceAfterMonthly))}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
 
           {profitRows.length === 0 ? (
             <EmptyState
