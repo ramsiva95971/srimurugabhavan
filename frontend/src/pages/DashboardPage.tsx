@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { BarChart3, Calculator, CalendarHeart, ChevronRight, Receipt, Users } from 'lucide-react';
+import { Calculator, CalendarHeart, Receipt, Users } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { formatCurrency, todayIsoDate } from '../lib/format';
 import type {
@@ -184,22 +184,6 @@ export function DashboardPage() {
                 </div>
               </Link>
             </div>
-
-            <Link
-              to="/reports"
-              className="card-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3 transition-colors hover:border-ember-primary/50 hover:bg-ember-cream/30"
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FAF7F2] text-ember-primary">
-                  <BarChart3 className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-ember-text">View Reports</p>
-                  <p className="text-[11px] text-ember-muted">Expenses, Attendance, Functions &amp; Profit</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 shrink-0 text-ember-muted" />
-            </Link>
           </section>
 
           {/* 2. Today's Expenses */}

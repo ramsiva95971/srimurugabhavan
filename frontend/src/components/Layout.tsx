@@ -39,6 +39,12 @@ interface MoreNavItem extends NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+const DESKTOP_SECONDARY_ITEMS: NavItem[] = [
+  { to: '/functions', label: 'Function Orders' },
+  { to: '/reports', label: 'Reports' },
+  { to: '/settings', label: 'Settings' },
+];
+
 const MORE_GROUPS: Array<{ title: string; items: MoreNavItem[] }> = [
   {
     title: 'Operations',
@@ -48,17 +54,6 @@ const MORE_GROUPS: Array<{ title: string; items: MoreNavItem[] }> = [
         label: 'Function Orders',
         subtitle: 'Bookings, events & catering',
         icon: CalendarHeart,
-      },
-    ],
-  },
-  {
-    title: 'Finance & Reports',
-    items: [
-      {
-        to: '/reports',
-        label: 'Reports',
-        subtitle: 'Profit, Expenses & Attendance',
-        icon: BarChart3,
       },
     ],
   },
@@ -74,8 +69,6 @@ const MORE_GROUPS: Array<{ title: string; items: MoreNavItem[] }> = [
     ],
   },
 ];
-
-const MORE_ITEMS: NavItem[] = MORE_GROUPS.flatMap((g) => g.items);
 
 const MOBILE_PRIMARY_TABS: Array<{
   to: string;
@@ -215,7 +208,7 @@ export function Layout() {
           </div>
 
           <div className="space-y-0.5 border-t border-ember-border/70 pt-4">
-            {MORE_ITEMS.map((item) => {
+            {DESKTOP_SECONDARY_ITEMS.map((item) => {
               const active = isNavItemActive(location.pathname, item);
               return (
                 <NavLink
@@ -255,17 +248,6 @@ export function Layout() {
             <span>{auth?.restaurant.name ?? 'Sri Murugabhavan'} Operations Console</span>
           </div>
           <div className="flex items-center gap-2">
-            <Link
-              to="/reports"
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                location.pathname === '/reports'
-                  ? 'border-ember-primary bg-ember-primary text-white'
-                  : 'border-ember-border bg-ember-card text-ember-text hover:border-ember-primary/40 hover:text-ember-primary'
-              }`}
-            >
-              <BarChart3 className="h-3.5 w-3.5" />
-              <span>Reports</span>
-            </Link>
             <button
               type="button"
               onClick={() => setCalendarOpen(true)}
